@@ -1,4 +1,4 @@
--- 26 tables en prod
+-- 27 tables en prod
 
 CREATE TABLE IF NOT EXISTS nexus_bankroll (
   id               SERIAL,
@@ -357,6 +357,20 @@ CREATE INDEX IF NOT EXISTS idx_ps_pronostics_date ON public.ps_pronostics USING 
 CREATE INDEX IF NOT EXISTS idx_ps_pronostics_sans_code ON public.ps_pronostics USING btree (date) WHERE (pari_code IS NULL);
 CREATE INDEX IF NOT EXISTS idx_ps_pronostics_sport ON public.ps_pronostics USING btree (sport);
 CREATE UNIQUE INDEX idx_ps_pronostics_unique_jour ON public.ps_pronostics USING btree (date, lower(regexp_replace((match)::text, '\s+'::text, ' '::text, 'g'::text)));
+
+CREATE TABLE IF NOT EXISTS ps_pronostics_marche (
+  prono_id         INTEGER NOT NULL,
+  date             DATE NOT NULL,
+  proba_juste      NUMERIC,
+  cote_juste       NUMERIC,
+  valeur           NUMERIC,
+  cote_affichee    NUMERIC,
+  bookmaker        VARCHAR(80),
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pronostics_marche_date ON public.ps_pronostics_marche USING btree (date DESC);
 
 CREATE TABLE IF NOT EXISTS ps_valeurs_marche (
   id               SERIAL,

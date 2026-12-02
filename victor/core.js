@@ -1145,6 +1145,20 @@ Lance l'analyse complète et retourne le JSON. Réponds UNIQUEMENT avec ce JSON 
       // Aucune ligne renvoyée = ON CONFLICT DO NOTHING, le pronostic
       // existait déjà et a été publié plus tôt.
       noterPublie(dejaPublies, ev.equipe_a, ev.equipe_b);
+      // Le prix du marché de ce prono (migration 016) : sans lui, impossible
+      // de régler l'écart minimum à exiger, ni de montrer la chance selon le
+      // marché dans l'app. Jamais bloquant pour la publication.
+      const prix = ecrit.length ? prixMarcheAEnregistrer(ev) : null;
+      if (prix) {
+        await query(
+          `INSERT INTO ps_pronostics_marche (prono_id, date, proba_juste, cote_juste, valeur, cote_affichee, bookmaker)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           ON CONFLICT (prono_id) DO UPDATE SET
+             proba_juste = EXCLUDED.proba_juste, cote_juste = EXCLUDED.cote_juste, valeur = EXCLUDED.valeur,
+             cote_affichee = EXCLUDED.cote_affichee, bookmaker = EXCLUDED.bookmaker, updated_at = NOW()`,
+          [ecrit[0].id, dateISO, prix.proba_juste, prix.cote_juste, prix.valeur, prix.cote_affichee, prix.bookmaker],
+        ).catch(err => console.warn(`   ⚠️  Prix du marché non enregistré (${ev.match}) : ${err.message}`));
+      }
       if (ecrit.length > 0) {
         nouveaux.push(ev);
         console.log(`   ✅ ${ev.match} — ${ev.pronostic_principal} (${ev.confiance})`);
@@ -1283,6 +1297,27 @@ function teamsMatch(a, b) {
 export function clePaire(a, b) {
   const na = normalizeTeam(a || ''), nb = normalizeTeam(b || '');
   return na && nb ? [na, nb].sort().join('|') : null;
+}
+
+/**
+ * Ce qu'on garde du prix du marché d'un prono (table ps_pronostics_marche),
+ * ou null s'il n'a pas de juste prix. La marge (valeur) n'existe que sur une
+ * cote confirmée par le marché : cote touchée × chance juste − 1. Pur.
+ */
+export function prixMarcheAEnregistrer(ev = {}) {
+  const p = Number(ev.proba_juste ?? ev.proba_marche);
+  if (!(p > 0 && p < 1)) return null;
+  const cote = Number(ev.cote_estimee);
+  const confirmee = ev.cote_confirmee !== false && cote > 1;
+  const valeur = Number.isFinite(Number(ev.value_calculee)) && ev.value_calculee !== null
+    ? Number(ev.value_calculee) : confirmee ? cote * p - 1 : null;
+  return {
+    proba_juste: Number(p.toFixed(5)),
+    cote_juste: Number((Number(ev.cote_juste) > 1 ? Number(ev.cote_juste) : 1 / p).toFixed(3)),
+    valeur: valeur == null ? null : Number(valeur.toFixed(4)),
+    cote_affichee: Number(ev.cote_max) > 1 ? Number(Number(ev.cote_max).toFixed(3)) : null,
+    bookmaker: ev.bookmaker_max ? String(ev.bookmaker_max).slice(0, 80) : null,
+  };
 }
 
 /** Ajoute un match publié à la liste des déjà publiés du jour. */

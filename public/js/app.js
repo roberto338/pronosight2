@@ -1639,6 +1639,7 @@ function _renderPronoList() {
           <button class="bouton-jouer" onclick="jouerPari('victor', ${allPicks.indexOf(p)})">${icone('portefeuille', { taille: 16 })}Je joue ce pari</button>
 
           <div class="pick-lignes">
+            ${Number(p.proba_marche) > 0 ? `<div class="pick-ligne"><span>Selon le marché</span> ${Math.round(Number(p.proba_marche) * 100)} % de chances · à jouer au-dessus de ${Number(p.cote_juste).toFixed(2)}</div>` : ''}
             ${part ? `<div class="pick-ligne"><span>Mise conseillée</span> ${part} de ta bankroll (pour viser +1 %)</div>` : ''}
             ${phare ? `<div class="pick-ligne"><span>Pari phare</span> ${EXPLICATION_PHARE}</div>` : ''}
             ${p.value_bet && p.value_bet !== 'aucun' ? `<div class="pick-ligne value"><span>Value</span> ${p.value_bet}${p.cote_value ? ` · ${parseFloat(p.cote_value).toFixed(2)}` : ''}</div>` : ''}

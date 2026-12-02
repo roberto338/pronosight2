@@ -112,6 +112,26 @@ sectionMises('A. Victor', victor, [
   ['martingale (×2, max 64)', MISES.martingale],
 ]);
 
+// ══ A bis. Victor par marge sur le juste prix (enregistrée depuis la migration 016) ══
+// C'est ce tableau qui dira quel écart minimum exiger avant de publier.
+try {
+  const { rows: pm } = await query(`
+    SELECT to_char(p.date, 'YYYY-MM-DD') AS date, p.pronostic_correct AS gagne, p.cote_estimee AS cote, m.valeur
+    FROM ps_pronostics p JOIN ps_pronostics_marche m ON m.prono_id = p.id
+    WHERE p.pronostic_correct IS NOT NULL AND p.cote_confirmee = true AND m.valeur IS NOT NULL
+    ORDER BY p.date, p.id`);
+  const avecMarge = pm.map(r => ({ ...r, cote: Number(r.cote), valeur: Number(r.valeur) }));
+  entete(`A bis. Victor par marge sur le juste prix — ${avecMarge.length} paris notés depuis la migration 016`);
+  if (!avecMarge.length) console.log('│ pas encore de pari noté avec sa marge enregistrée');
+  for (const [nom, garde] of [
+    ['Marge < 2 %', r => r.valeur < 0.02], ['Marge 2 à 4 %', r => r.valeur >= 0.02 && r.valeur < 0.04],
+    ['Marge ≥ 4 %', r => r.valeur >= 0.04], ['Tous', () => true],
+  ]) { const b = bilanFixe(avecMarge.filter(garde)); if (b.n) console.log(ligne(nom, b)); }
+  console.log('└');
+} catch (err) {
+  console.log(`\nMarge sur le juste prix : illisible (${err.message})`);
+}
+
 // ══ B. Values de marché ══
 const { rows: vm } = await query(`
   SELECT to_char(date, 'YYYY-MM-DD') AS date, gagne, cote, bookmaker, proba_juste, pari_code, competition
