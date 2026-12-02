@@ -841,6 +841,14 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
   ];
   verifie('apparier : Inter Milan n\'est pas l\'AC Milan', apparierEquipe('Inter Milan', italie)?.id, '110');
   verifie('apparier : AC Milan', apparierEquipe('AC Milan', italie)?.id, '103');
+  // Relevés le 02/12 par la sonde alias-espn.
+  const bresil = [{ id: '3458', noms: ['Athletico Paranaense', 'Athletico-PR'] }, { id: '7632', noms: ['Atlético-MG'] }];
+  verifie('apparier : Atletico Paranaense = Athletico Paranaense', apparierEquipe('Atletico Paranaense', bresil)?.id, '3458');
+  verifie('apparier : Atletico Mineiro reste Atlético-MG', apparierEquipe('Atletico Mineiro', bresil)?.id, '7632');
+  const mlsNoms = [{ id: '18966', noms: ['LAFC'] }, { id: '187', noms: ['LA Galaxy'] }];
+  verifie('apparier : Los Angeles FC = LAFC', apparierEquipe('Los Angeles FC', mlsNoms)?.id, '18966');
+  verifie('apparier : LA Galaxy reste LA Galaxy', apparierEquipe('LA Galaxy', mlsNoms)?.id, '187');
+  verifie('apparier : Atalanta BC = Atalanta', apparierEquipe('Atalanta BC', [{ id: '105', noms: ['Atalanta'] }])?.id, '105');
 
   // ── Forme depuis le calendrier ──
   const match = (date, idA, nomA, sA, idB, nomB, sB, fini = true) => ({
@@ -916,6 +924,29 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
 
     const rien = await getContexteEspn([{ home: 'A', away: 'B', competition: 'Inconnue' }]);
     verifie('espn : aucune ligue couverte annoncée', /aucune ligue couverte/.test(rien.rapport), true);
+
+    // Coupe nationale (Coupe d'Italie, 02/12 : 0/2 équipes) : les équipes sont
+    // cherchées dans les championnats du pays, chacune lue dans SA ligue.
+    viderCacheEspn();
+    const appelsCoupe = [];
+    const classementDe = (equipes) => ({ name: 'Ligue', children: [{ standings: { entries: equipes.map(([id, nom, rang]) => ({
+      team: { id, displayName: nom, shortDisplayName: nom },
+      stats: [{ name: 'rank', value: rang }, { name: 'gamesPlayed', value: 14 }, { name: 'points', value: 30 }],
+    })) } }] });
+    globalThis.fetch = async (url) => {
+      appelsCoupe.push(String(url));
+      const corps = String(url).includes('/ita.1/standings') ? classementDe([['105', 'Atalanta', 4], ['103', 'AC Milan', 1]])
+        : String(url).includes('/ita.2/standings') ? classementDe([['200', 'Sampdoria', 7]])
+        : { events: [] };
+      return { ok: true, status: 200, json: async () => corps };
+    };
+    const coupe = [{ home: 'Atalanta BC', away: 'Sampdoria', homeId: null, awayId: null, sportKey: 'soccer_italy_coppa_italia', competition: 'Coppa Italia', source: 'odds-api' }];
+    const ctxCoupe = await getContexteEspn(coupe, new Map(), new Map());
+    verifie('espn coupe : équipe de Serie A trouvée (« BC » ignoré)', coupe[0].homeId, 'espn:105');
+    verifie('espn coupe : équipe de Serie B trouvée', coupe[0].awayId, 'espn:200');
+    verifie('espn coupe : rang dans son championnat', ctxCoupe.classement.get('espn:200')?.position, 7);
+    verifie('espn coupe : calendrier lu dans la ligue de l\'équipe',
+      appelsCoupe.some(u => u.includes('/ita.2/teams/200/')) && appelsCoupe.some(u => u.includes('/ita.1/teams/105/')), true);
   } finally {
     globalThis.fetch = fetchReel;
     viderCacheEspn();
