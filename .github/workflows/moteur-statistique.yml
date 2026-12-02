@@ -421,6 +421,8 @@ jobs:
           {
             echo '```'
             node scripts/systemes-paris.js
+            echo
+            node scripts/audit-notation-valeurs.js || echo "audit de notation indisponible"
             echo '```'
           } | tee -a $GITHUB_STEP_SUMMARY
 
