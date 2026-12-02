@@ -18,7 +18,7 @@
 //
 // Pur : aucune base, aucun réseau.
 
-import { devigoriser, probasPuissance } from './odds.js';
+import { devigoriser, probasPuissance, probasShin } from './odds.js';
 import { bootstrapMoyenne } from './clv.js';
 
 // Colonnes football-data.co.uk.
@@ -47,18 +47,19 @@ export function cotesDe(ligne = {}, cols) {
 
 /**
  * Probabilités sans marge : { '1','X','2' } et { over, under }, chacun null si incomplet.
- * @param {'proportionnelle'|'puissance'} methode  voir probasPuissance
+ * @param {'proportionnelle'|'puissance'|'shin'} methode  voir probasPuissance, probasShin
  */
 export function probasJustes(ligne = {}, cols, methode = 'proportionnelle') {
   const c = cotesDe(ligne, cols);
   let x12 = null, ou = null;
-  if (methode === 'puissance') {
+  if (methode === 'puissance' || methode === 'shin') {
+    const f = methode === 'shin' ? probasShin : probasPuissance;
     if (c['1'] && c['X'] && c['2']) {
-      const p = probasPuissance([c['1'], c['X'], c['2']]);
+      const p = f([c['1'], c['X'], c['2']]);
       if (p) x12 = { '1': p[0], 'X': p[1], '2': p[2] };
     }
     if (c.over && c.under) {
-      const p = probasPuissance([c.over, c.under]);
+      const p = f([c.over, c.under]);
       if (p) ou = { over: p[0], under: p[1] };
     }
     return { x12, ou };

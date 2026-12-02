@@ -50,7 +50,7 @@ on:
         required: true
         default: apercu
         type: choice
-        options: [etat, apercu, migration, backfill, backtest, sweep, audit, clv, historique, diagnostic, sondes, publiques, espn, essai-espn, sonde-clv, corriger-dc, prod, site, essai-victor, alias-espn, systemes]
+        options: [etat, apercu, migration, backfill, backtest, sweep, audit, clv, historique, diagnostic, sondes, publiques, espn, essai-espn, sonde-clv, corriger-dc, prod, site, essai-victor, alias-espn, systemes, failles]
       jours:
         description: "Backfill : nombre de jours à collecter"
         required: false
@@ -410,6 +410,19 @@ jobs:
           {
             echo '```'
             node scripts/diagnostic-victor.js --jours=${{ steps.choix.outputs.jours }}
+            echo '```'
+          } | tee -a $GITHUB_STEP_SUMMARY
+
+      - name: Failles du marché (biais favori-outsider, surebets, heure de publication)
+        if: steps.choix.outputs.etape == 'failles'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          {
+            echo '```'
+            node prono/failles.js
+            echo
+            node scripts/clv-par-heure.js || echo "CLV par heure indisponible"
             echo '```'
           } | tee -a $GITHUB_STEP_SUMMARY
 
