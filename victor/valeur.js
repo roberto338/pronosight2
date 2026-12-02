@@ -28,7 +28,13 @@ import { libelleCode } from './paris.js';
 import { coteNette } from './commission.js';
 
 export const SEUIL_VALEUR_MARCHE = Number(process.env.VALEUR_MARCHE_SEUIL || 0.02);
-export const COTE_MAX_VALEUR = 10;        // au-delà, une cote isolée est plus souvent une erreur qu'une aubaine
+// Plafond de la cote NETTE d'une value (au-delà : non publiée). Était 10.
+// Rejoué le 02/12 (scripts/systemes-paris.js) : les values à 2,60 et plus
+// ont fait 0 gagnée sur 20 sur la période de test, pour ~5 attendues, et
+// −12,6 u sur tout l'historique (49 paris) quand les autres gagnaient
+// +3,7 u (48 paris). Le juste prix de la moyenne des bookmakers surestime
+// les outsiders. Réglable : VALEURS_COTE_MAX=10 rétablit l'ancien plafond.
+export const COTE_MAX_VALEUR = Number(process.env.VALEURS_COTE_MAX || 2.60);
 export const MIN_BOOKMAKERS = 5;          // en dessous, la « moyenne » n'est pas un consensus
 export const MAX_SIGNAUX = 5;
 
@@ -103,9 +109,10 @@ export function detecterValeursMarche(fixtures = [], cotes = new Map(), {
     const justes = probasJustesMatch(c.marches);
     for (const [code, p] of Object.entries(justes)) {
       const meilleure = c.meilleures[code];
-      if (!meilleure || !(p > 0) || meilleure.cote > coteMax) continue;
+      if (!meilleure || !(p > 0)) continue;
       // Sur la cote réellement touchée, commission des bourses retirée.
       const nette = meilleure.nette ?? coteNette(meilleure.cote, meilleure.bookmaker);
+      if (nette >= coteMax) continue;
       const avantage = nette * p - 1;
       if (avantage <= seuil) continue;
       signaux.push({

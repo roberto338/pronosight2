@@ -157,6 +157,9 @@ body.light-mode .logo b{ color:var(--accent); }
 .pick{ border-radius:16px !important; padding:16px !important; position:relative; overflow:hidden; }
 .pick::before{ content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--volt); }
 .pick-ligne-haut{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; }
+/* Pari phare (rejeu du 02/12) : liseré et puce dorés. */
+.pick.phare::before{ background:#f2b705; }
+.puce-phare{ font-weight:800; font-size:12.5px; color:#1a1400; background:#f2b705; border-radius:8px; padding:2px 8px; white-space:nowrap; }
 .pick-heure-puce{ font-family:var(--tableau); font-weight:800; font-size:15px; color:var(--text);
   background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:2px 9px; }
 .pick-pari{ background:var(--surface) !important; border:1px solid var(--border) !important; border-radius:14px !important;

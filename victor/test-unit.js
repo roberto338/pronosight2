@@ -1007,7 +1007,7 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
 // VALUE DE MARCHÉ — le bon prix, sans IA (victor/valeur.js)
 // ══════════════════════════════════════════════
 {
-  const { probasPuissance, probasJustesMatch, prixJuste, detecterValeursMarche, MIN_BOOKMAKERS } = await import('./valeur.js');
+  const { probasPuissance, probasJustesMatch, prixJuste, detecterValeursMarche, MIN_BOOKMAKERS, COTE_MAX_VALEUR } = await import('./valeur.js');
   const { confianceDepuisProba, EXIGER_COTE_MARCHE } = await import('./core.js');
   const { MENTION_PREVENTION } = await import('../bot/telegram.js');
 
@@ -1049,6 +1049,11 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
     meilleures: { '1X2:AWAY': { cote: 15, bookmaker: 'X' } } }]])).length, 0);
   verifie('value de marché : pas de consensus sous 5 bookmakers', detecterValeursMarche(fxV,
     new Map([['e1', { ...cotesMatchV, bookmakers: 3 }]])).length, 0);
+  // Plafond du 02/12 : rien à 2,60 et plus (cote nette), même avec un gros avantage.
+  verifie('value de marché : plafond 2,60 par défaut', COTE_MAX_VALEUR, 2.6);
+  const outsider = { ...cotesMatchV, meilleures: { '1X2:AWAY': { cote: 4.60, bookmaker: 'Unibet' } } };
+  verifie('value de marché : outsider à 4,60 non publié', detecterValeursMarche(fxV, new Map([['e1', outsider]])).length, 0);
+  verifie('value de marché : plafond réglable', detecterValeursMarche(fxV, new Map([['e1', outsider]]), { coteMax: 10 }).length, 1);
 
   // La confiance découle de la probabilité, jamais de l'IA.
   verifie('confiance : 0,80 → Très élevée', confianceDepuisProba(0.80)?.confiance_score, 5);
@@ -1157,8 +1162,10 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
   verifie('value : prix juste = 1 / proba', carte.includes('2.22'), true);
   verifie('value : avantage affiché', carte.includes('+3.5 %'), true);
   verifie('value : heure de Paris', carte.includes('21:00'), true);
-  verifie('value : mise affichée', carte.includes('2 €'), true);
-  verifie('value : sans bankroll, aucune mise', V.carteValeur(sig).includes('Mise fixe'), false);
+  // Gain constant (02/12) : à 2,30, viser +1 % → 0,77 % de 200 € ≈ 1,5 €.
+  verifie('value : mise à gain constant affichée', carte.includes('1,5 €') && carte.includes('0,8 %'), true);
+  verifie('value : mise à gain constant', V.miseConseillee(200, 2.3), 1.5);
+  verifie('value : sans bankroll, la part seulement', V.carteValeur(sig).includes('0,8 %') && !V.carteValeur(sig).includes('€'), true);
   const vide = V.htmlEcranValeurs({ valeurs: { aujourdhui: [], notees: [] }, bilan: null });
   verifie('value : jour sans signal expliqué', vide.includes('Aucune value aujourd'), true);
   verifie('value : mention de prévention', vide.includes('09 74 75 13 13'), true);
@@ -1460,6 +1467,28 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
   const butsA = inv ? reel.awayGoals : reel.homeGoals, butsB = inv ? reel.homeGoals : reel.awayGoals;
   verifie('sens : victoire Celta notée GAGNÉE malgré le prono à l\'envers', evaluerCode('1X2:AWAY', butsA, butsB), true);
   verifie('sens : sans correction, elle aurait été notée perdue', evaluerCode('1X2:AWAY', reel.homeGoals, reel.awayGoals), false);
+}
+
+// ══════════════════════════════════════════════
+// MISE À GAIN CONSTANT ET PARI PHARE (02/12)
+// ══════════════════════════════════════════════
+{
+  const M = await import('../public/js/modules/mise.js');
+  verifie('mise : cote 1,50 → 2 %', M.texteMise(1.5), '2 %');
+  verifie('mise : cote 3,00 → 0,5 %', M.texteMise(3), '0,5 %');
+  verifie('mise : cote 1,30 → 3,3 %', M.texteMise(1.3), '3,3 %');
+  verifie('mise : plafond 5 %', M.texteMise(1.1), '5 %');
+  verifie('mise : cote absente → rien', M.texteMise(null), '');
+  verifie('mise : phrase', M.phraseMise(2), 'Mise conseillée : 1 % de ta bankroll (pour viser +1 %)');
+  verifie('phare : domicile à 1,85', M.estPariPhare('1X2:HOME', 1.85), true);
+  verifie('phare : domicile à 2,00 exclu', M.estPariPhare('1X2:HOME', 2.0), false);
+  verifie('phare : extérieur exclu', M.estPariPhare('1X2:AWAY', 1.6), false);
+  verifie('phare : plus de buts exclu', M.estPariPhare('OU:OVER:2.5', 1.6), false);
+  const { texteBilan, ligneValeur } = await import('../bot/telegram.js');
+  const tb = texteBilan({ victor: { n: 3, gagnes: 2, rendement: 0.1, phare: { n: 2, gagnes: 2, taux: 1, attendu: 0.6, rendement: 0.7 } } });
+  verifie('bilan : section pari phare', tb.includes('Pari phare') && tb.includes('Victoire à domicile, cote sous 2,00'), true);
+  const lv = ligneValeur({ equipe_a: 'A', equipe_b: 'B', libelle: 'Victoire A', coteJuste: 1.9, cote: 2.0, bookmaker: 'Unibet', avantage: 0.05 });
+  verifie('value Telegram : mise conseillée', lv.includes('Mise conseillée : 1 % de ta bankroll'), true);
 }
 
 // ══════════════════════════════════════════════

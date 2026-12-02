@@ -227,6 +227,7 @@ export function htmlFiabilite(victor) {
   </div>
   <div class="vm-note">« Cotes » : la part de paris que les cotes du bookmaker donnaient gagnants. Quand Victor gagne plus souvent que ça, il bat le bookmaker. En grisé : moins de ${SEUIL_ECHANTILLON} paris, trop peu pour conclure.</div>
   ${barres}
+  ${victor.phare?.n ? groupes('★ Pari phare — suivi à part', [{ ...victor.phare, libelle: 'Domicile, cote < 2,00' }]) : ''}
   ${groupes('Par type de pari', victor.types)}
   ${groupes('Par cote', (victor.cotes || []).map(b => ({ ...b, libelle: `Cote ${b.libelle}` })))}
 </div>`;
