@@ -1470,6 +1470,22 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
 }
 
 // ══════════════════════════════════════════════
+// PRIX DU MARCHÉ ENREGISTRÉ AVEC CHAQUE PRONO (migration 016)
+// ══════════════════════════════════════════════
+{
+  const { prixMarcheAEnregistrer } = await import('./core.js');
+  const px = prixMarcheAEnregistrer({ proba_juste: 0.6, cote_juste: 1.67, cote_estimee: 1.80, cote_confirmee: true,
+    value_calculee: 0.08, cote_max: 1.80, bookmaker_max: 'Unibet' });
+  verifie('prix marché : chance juste gardée', px.proba_juste, 0.6);
+  verifie('prix marché : marge de la règle du marché', px.valeur, 0.08);
+  verifie('prix marché : meilleure cote et bookmaker', `${px.cote_affichee} ${px.bookmaker}`, '1.8 Unibet');
+  verifie('prix marché : marge recalculée sans règle', prixMarcheAEnregistrer({ proba_juste: 0.5, cote_estimee: 2.1 }).valeur, 0.05);
+  verifie('prix marché : cote estimée par l\'IA → pas de marge', prixMarcheAEnregistrer({ proba_juste: 0.5, cote_estimee: 2.1, cote_confirmee: false }).valeur, null);
+  verifie('prix marché : juste prix déduit de la chance', prixMarcheAEnregistrer({ proba_juste: 0.4 }).cote_juste, 2.5);
+  verifie('prix marché : sans chance juste → rien', prixMarcheAEnregistrer({ cote_estimee: 1.8 }), null);
+}
+
+// ══════════════════════════════════════════════
 // MISE À GAIN CONSTANT ET PARI PHARE (02/12)
 // ══════════════════════════════════════════════
 {

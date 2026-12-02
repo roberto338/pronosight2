@@ -490,6 +490,22 @@ app.get('/api/victor/today', generalLimiter, async (req, res) => {
        ORDER BY confiance DESC, cote_estimee DESC`,
       [today]
     );
+    // Prix du marché de chaque prono (migration 016) : la chance selon le
+    // marché et le juste prix, affichés par l'app. Absent = rien d'affiché.
+    if (rows.length) {
+      try {
+        const { rows: prix } = await dbQuery(
+          `SELECT prono_id, proba_juste, cote_juste, valeur FROM ps_pronostics_marche WHERE prono_id = ANY($1::int[])`,
+          [rows.map(r => r.id)]);
+        const parId = new Map(prix.map(x => [x.prono_id, x]));
+        for (const r of rows) {
+          const x = parId.get(r.id);
+          if (x) Object.assign(r, { proba_marche: Number(x.proba_juste), cote_juste: Number(x.cote_juste), valeur_marche: x.valeur == null ? null : Number(x.valeur) });
+        }
+      } catch (err) {
+        console.warn('[Victor/today] prix du marché illisible :', err.message);
+      }
+    }
     res.json({
       date: today,
       total: rows.length,

@@ -4,7 +4,7 @@ Toute modification de structure BDD (table, colonne, index, contrainte) suit
 obligatoirement ce processus, dans un seul et même changement (commit) :
 
 1. Écrire une **migration numérotée** dans `nexus/migrations/`
-   (suivant : `016_xxx.sql` ; l'exécuteur générique `run_migration.js NNN`
+   (suivant : `017_xxx.sql` ; l'exécuteur générique `run_migration.js NNN`
    applique n'importe quelle migration additive avec les mêmes garde-fous).
 2. Appliquer la migration sur la base Neon de prod.
 3. **Régénérer `db/schema_neon.sql` par introspection de la prod**
@@ -13,8 +13,8 @@ obligatoirement ce processus, dans un seul et même changement (commit) :
 
 **Ne JAMAIS éditer `db/schema_neon.sql` à la main.** Ce fichier est la source
 de vérité de l'état de la base : il reflète la prod, il ne la précède pas.
-Dernière régénération : 02/10/2026, après la migration 015
-(26 tables — 6 ps_* + 14 nexus_* + 3 pa_* + victor_jobs + usage_log + presales).
+Dernière régénération : 02/12/2026, après la migration 016
+(27 tables — 7 ps_* + 14 nexus_* + 3 pa_* + victor_jobs + usage_log + presales).
 
 Cette régénération a révélé une nouvelle dérive : la table `presales`
 (pré-ventes Stripe : email, plan, stripe_customer_id…) existe en prod sans
