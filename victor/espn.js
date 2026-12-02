@@ -64,6 +64,20 @@ const PAR_CLE_ODDS = {
   soccer_conmebol_copa_libertadores: 'conmebol.libertadores', soccer_conmebol_copa_sudamericana: 'conmebol.sudamericana',
 };
 
+// Coupes nationales : ESPN n'y a pas de classement, mais leurs équipes
+// jouent dans les championnats du pays. On les cherche donc là, sur un
+// candidat UNIQUE parmi toutes ces ligues (le 02/12, Coupe d'Italie :
+// 0 équipe documentée sur 2). Le classement rapporté est celui du
+// championnat de l'équipe, et son nom l'accompagne (champ compet).
+const COUPES_ODDS = {
+  soccer_italy_coppa_italia: ['ita.1', 'ita.2'],
+  soccer_fa_cup: ['eng.1', 'eng.2', 'eng.3', 'eng.4'],
+  soccer_england_efl_cup: ['eng.1', 'eng.2', 'eng.3', 'eng.4'],
+  soccer_spain_copa_del_rey: ['esp.1', 'esp.2'],
+  soccer_germany_dfb_pokal: ['ger.1', 'ger.2'],
+  soccer_france_coupe_de_france: ['fra.1', 'fra.2'],
+};
+
 // football-data : le code de compétition.
 const PAR_CODE_FD = {
   PL: 'eng.1', ELC: 'eng.2', PD: 'esp.1', BL1: 'ger.1', SA: 'ita.1', FL1: 'fra.1',
@@ -92,6 +106,16 @@ const PAR_NOM = {
 
 const nomLigue = (s = '') => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Ligues ESPN où chercher les équipes d'un match : celle du match, ou pour
+ * une coupe nationale, les championnats du pays. [] si non couvert.
+ */
+export function liguesEquipes(f = {}) {
+  const code = ligueEspn(f);
+  if (code) return [code];
+  return (f.sportKey && COUPES_ODDS[f.sportKey]) || [];
+}
 
 /** Code de ligue ESPN d'un match, ou null si la ligue n'est pas couverte. */
 export function ligueEspn(f = {}) {
@@ -236,11 +260,14 @@ const ALIAS = {
   'nautico pe': 'nautico',             // ESPN « Náutico »
   'atletico mineiro': 'atletico mg',   // ESPN « Atlético-MG »
   'bragantino sp': 'bragantino',       // ESPN « Red Bull Bragantino / Bragantino »
+  // Relevés le 02/12 (sonde alias-espn).
+  'atletico paranaense': 'athletico paranaense',  // ESPN « Athletico Paranaense / Athletico-PR »
+  'los angeles': 'lafc',               // « Los Angeles FC » (FC retiré) ; ESPN « LAFC »
 };
 
 const forme1 = (nom) => {
   const n = normalizeTeam(String(nom).replace(/&/g, ' ').replace(/['’]/g, ''))   // « Newell's » = « Newells »
-    .replace(/\band\b|\bthe\b|\bsd\b/g, ' ')                                  // « SD Eibar » = « Eibar »
+    .replace(/\band\b|\bthe\b|\bsd\b|\bbc\b/g, ' ')                         // « SD Eibar » = « Eibar », « Atalanta BC » = « Atalanta »
     .replace(/\s+/g, ' ').trim();
   return ALIAS[n] || n;
 };
@@ -308,10 +335,11 @@ export async function getContexteEspn(fixtures = [], forme = new Map(), classeme
   for (const f of fixtures) {
     const besoin = [f.homeId, f.awayId].some(id => !aDesDonnees(id, forme, classement));
     if (!besoin) continue;
-    const code = ligueEspn(f);
-    if (!code) { horsLigue++; continue; }
-    if (!parLigue.has(code)) parLigue.set(code, []);
-    parLigue.get(code).push(f);
+    const codes = liguesEquipes(f);
+    if (!codes.length) { horsLigue++; continue; }
+    const cle = codes.join('+');
+    if (!parLigue.has(cle)) parLigue.set(cle, []);
+    parLigue.get(cle).push(f);
   }
   if (parLigue.size === 0) {
     sortie.rapport = `aucune ligue couverte parmi les matchs sans données (${horsLigue} match(s) hors couverture)`;
@@ -324,18 +352,24 @@ export async function getContexteEspn(fixtures = [], forme = new Map(), classeme
   let requetes = 0, cache = 0, apparies = 0, nonApparies = 0;
   const refuses = [];
   const calendriers = [];                       // { code, espnId, cles: [id du match] }
-  for (const [code, matchs] of ligues) {
-    if (Date.now() > fin) { sortie.erreurs.push(`${code} : budget de temps épuisé`); continue; }
-    let lu;
-    try {
-      const r = await lireJson(`${BASE}/v2/sports/soccer/${code}/standings`);
-      r.cache ? cache++ : requetes++;
-      lu = lireClassementEspn(r.json);
-    } catch (err) {
-      sortie.erreurs.push(`${code} : ${err.name === 'AbortError' ? 'timeout' : err.message}`);
-      continue;
+  for (const [cleLigues, matchs] of ligues) {
+    if (Date.now() > fin) { sortie.erreurs.push(`${cleLigues} : budget de temps épuisé`); continue; }
+    // Une ligue, ou pour une coupe tous les championnats du pays : chaque
+    // équipe garde le code de SA ligue (c'est là qu'on lira son calendrier).
+    const lu = { equipes: [] };
+    for (const c of cleLigues.split('+')) {
+      try {
+        const r = await lireJson(`${BASE}/v2/sports/soccer/${c}/standings`);
+        r.cache ? cache++ : requetes++;
+        const l = lireClassementEspn(r.json);
+        if (l.erreur) { sortie.erreurs.push(`${c} : ${l.erreur}`); continue; }
+        for (const e of l.equipes) lu.equipes.push({ ...e, code: c });
+      } catch (err) {
+        sortie.erreurs.push(`${c} : ${err.name === 'AbortError' ? 'timeout' : err.message}`);
+      }
     }
-    if (lu.erreur) { sortie.erreurs.push(`${code} : ${lu.erreur}`); continue; }
+    if (!lu.equipes.length) continue;
+    const code = cleLigues;
 
     for (const f of matchs) {
       const dom = apparierEquipe(f.home, lu.equipes);
@@ -350,10 +384,10 @@ export async function getContexteEspn(fixtures = [], forme = new Map(), classeme
         const cle = f[champ];
         apparies++;
         if (!sortie.classement.has(cle)) {
-          const { id, noms, ...rang } = equipe;
+          const { id, noms, code: _ligue, ...rang } = equipe;
           sortie.classement.set(cle, rang);
         }
-        calendriers.push({ code, espnId: equipe.id, cle });
+        calendriers.push({ code: equipe.code, espnId: equipe.id, cle });
       }
     }
   }
@@ -387,4 +421,4 @@ export async function getContexteEspn(fixtures = [], forme = new Map(), classeme
   return sortie;
 }
 
-export default { ligueEspn, liguesConnues, lireClassementEspn, lireCalendrierEspn, apparierEquipe, getContexteEspn };
+export default { ligueEspn, liguesEquipes, liguesConnues, lireClassementEspn, lireCalendrierEspn, apparierEquipe, getContexteEspn };

@@ -297,7 +297,7 @@ jobs:
         run: |
           {
             echo '```'
-            node scripts/sonde-alias-espn.js "arg.1:Newells Old Boys" "bra.2:Nautico PE" "esp.2:SD Eibar" "bra.1:Atletico Mineiro" "bra.1:Bragantino-SP"
+            node scripts/sonde-alias-espn.js "bra.1:Atletico Paranaense" "usa.1:Los Angeles FC" "usa.1:LAFC" "usa.1:LA Galaxy" "ita.1:Atalanta BC"
             echo '```'
           } | tee -a $GITHUB_STEP_SUMMARY
 
