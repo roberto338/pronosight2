@@ -13,6 +13,7 @@
 import { echapperHtml as e } from './securite.js';
 import { icone, ecusson } from './icones.js';
 import { MENTION_PREVENTION, CONSEIL_BOOKMAKER } from './prevention.js';
+import { partMise, texteMise } from './mise.js';
 
 const pct = (x, d = 1) => (x == null || !Number.isFinite(Number(x))
   ? '—'
@@ -25,18 +26,27 @@ const heureParis = (iso) => {
     : d.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
 };
 
-/** Mise fixe de 1 % de la bankroll, arrondie à 0,5. Rien sans bankroll définie. */
-export function miseConseillee(bankroll) {
+/**
+ * Mise conseillée en euros, arrondie à 0,5 (plancher 0,5). Rien sans bankroll.
+ * Avec la cote : mise à GAIN CONSTANT (viser +1 % de la bankroll, voir
+ * modules/mise.js) — la seule règle qui a amélioré le rejeu de l'historique.
+ * Sans cote : 1 % de la bankroll.
+ */
+export function miseConseillee(bankroll, cote = null) {
   const b = Number(bankroll);
   if (!Number.isFinite(b) || b <= 0) return null;
-  return Math.max(0.5, Math.round(b * 0.01 * 2) / 2);
+  const part = cote != null && partMise(cote) != null ? partMise(cote) : 0.01;
+  return Math.max(0.5, Math.round(b * part * 2) / 2);
 }
 
 /** Une value du jour. */
 export function carteValeur(v, { bankroll = null, index = null } = {}) {
   const cote = Number(v.cote), pj = Number(v.proba_juste);
   const prixJuste = pj > 0 ? (1 / pj).toFixed(2) : '—';
-  const mise = miseConseillee(bankroll);
+  // Cote réellement touchée (commission des bourses retirée) si connue.
+  const coteMise = Number(v.cote_nette) > 1 ? Number(v.cote_nette) : cote;
+  const mise = miseConseillee(bankroll, coteMise);
+  const part = texteMise(coteMise);
   const heure = heureParis(v.debut_utc);
   const [a, b] = v.equipe_a && v.equipe_b ? [v.equipe_a, v.equipe_b] : String(v.match || '').split(/\s+vs\s+/i);
   return `<div class="vm-carte">
@@ -56,7 +66,8 @@ export function carteValeur(v, { bankroll = null, index = null } = {}) {
     <div><span>Consensus</span><b>${v.nb_bookmakers ?? '—'}</b><small>bookmakers</small></div>
   </div>
   ${pj > 0 ? `<div class="vm-note" style="margin:8px 0 0">À jouer au-dessus de <b>${prixJuste}</b>, ${CONSEIL_BOOKMAKER}. La meilleure cote ci-dessus n'est qu'un repère.</div>` : ''}
-  ${mise ? `<div class="vm-mise">Mise fixe conseillée : <b>${String(mise).replace('.', ',')} €</b> (1 % de ta bankroll)</div>` : ''}
+  ${mise ? `<div class="vm-mise">Mise conseillée : <b>${String(mise).replace('.', ',')} €</b> (${part} de ta bankroll, pour viser +1 %)</div>`
+    : part ? `<div class="vm-mise">Mise conseillée : <b>${part}</b> de ta bankroll (pour viser +1 %)</div>` : ''}
   ${index != null ? `<button class="bouton-jouer" onclick="jouerPari('value', ${Number(index)})">${icone('portefeuille', { taille: 16 })}Je joue ce pari</button>` : ''}
 </div>`;
 }

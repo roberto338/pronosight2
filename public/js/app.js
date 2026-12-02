@@ -15,6 +15,7 @@ import { htmlLive, htmlAujourdhui, htmlCompetitions, htmlMesParis, htmlVictor } 
 import { creerPari, bilanParis, courbeBankroll, versCsv, codeDepuisMarche, parisARegler, appliquerReglements } from './modules/paris.js';
 import { htmlCombines, genererCombines, evaluerCombine } from './modules/combines.js';
 import { MENTION_COURTE } from './modules/prevention.js';
+import { estPariPhare, texteMise, EXPLICATION_PHARE } from './modules/mise.js';
 // ══════════════════════════════════════════════
 // VARIABLES GLOBALES
 // ══════════════════════════════════════════════
@@ -1615,9 +1616,13 @@ function _renderPronoList() {
         const clsConf = nConf >= 80 ? 'haute' : nConf >= 50 ? 'moyenne' : 'basse';
         const segs = clsConf === 'haute' ? 3 : clsConf === 'moyenne' ? 2 : 1;
         const cote = parseFloat(p.cote_estimee);
-        return `<div class="pick">
+        // Pari phare et mise à gain constant : voir modules/mise.js (rejeu du 02/12).
+        const phare = p.cote_confirmee && estPariPhare(p.pari_code, cote);
+        const part = p.cote_confirmee ? texteMise(cote) : '';
+        return `<div class="pick${phare ? ' phare' : ''}">
           <div class="pick-ligne-haut">
-            <span class="jauge ${clsConf}"><span class="jauge-segs">${[1, 2, 3].map(k => `<i class="${k <= segs ? 'on' : ''}"></i>`).join('')}</span>Confiance ${(p.confiance || '').toLowerCase()}</span>
+            <span class="jauge ${clsConf}"><span class="jauge-segs">${[1, 2, 3].map(k => `<i class="${k <= segs ? 'on' : ''}"></i>`).join('')}</span>Avis de Victor : ${(p.confiance || '').toLowerCase()}</span>
+            ${phare ? `<span class="puce-phare" title="${EXPLICATION_PHARE}">★ Pari phare</span>` : ''}
             ${p.heure ? `<span class="pick-heure-puce">${p.heure}</span>` : ''}
           </div>
           <div class="affiche">
@@ -1634,6 +1639,8 @@ function _renderPronoList() {
           <button class="bouton-jouer" onclick="jouerPari('victor', ${allPicks.indexOf(p)})">${icone('portefeuille', { taille: 16 })}Je joue ce pari</button>
 
           <div class="pick-lignes">
+            ${part ? `<div class="pick-ligne"><span>Mise conseillée</span> ${part} de ta bankroll (pour viser +1 %)</div>` : ''}
+            ${phare ? `<div class="pick-ligne"><span>Pari phare</span> ${EXPLICATION_PHARE}</div>` : ''}
             ${p.value_bet && p.value_bet !== 'aucun' ? `<div class="pick-ligne value"><span>Value</span> ${p.value_bet}${p.cote_value ? ` · ${parseFloat(p.cote_value).toFixed(2)}` : ''}</div>` : ''}
             ${p.score_predit ? `<div class="pick-ligne"><span>Score envisagé</span> ${p.score_predit}</div>` : ''}
             ${p.enjeu ? `<div class="pick-ligne"><span>Enjeu</span> ${p.enjeu.slice(0, 90)}</div>` : ''}

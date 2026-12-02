@@ -15,6 +15,7 @@
 //
 // Toute fonction réseau ou base échoue sans jamais casser l'analyse du jour.
 
+import { estPariPhare } from '../public/js/modules/mise.js';
 import { query } from '../db/database.js';
 import { fetchWithTimeout } from './sources.js';
 import { ligueEspn, liguesCandidates, apparierEquipe } from './espn.js';
@@ -318,6 +319,9 @@ export async function bilanVictor(maintenant = new Date()) {
     mois: evolutionMensuelle(rows, maintenant),
     types: bilanParType(rows),
     cotes: bilanParCote(rows),
+    // Suivi à part du pari phare (public/js/modules/mise.js) : c'est sur ces
+    // paris-là, publiés après le 02/12, que sa confirmation se jouera.
+    phare: resumerFiabilite(rows.filter(r => estPariPhare(r.pari_code, r.cote))),
   };
 }
 

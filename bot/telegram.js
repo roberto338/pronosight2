@@ -6,6 +6,7 @@ import 'dotenv/config';
 import TelegramBot from '../nexus/lib/telegramCompat.js';
 import { coteNette, commissionDe } from '../victor/commission.js';
 import { MENTION_PREVENTION, CONSEIL_BOOKMAKER } from '../public/js/modules/prevention.js';
+import { phraseMise, estPariPhare, MISE_EN_GARDE } from '../public/js/modules/mise.js';
 
 const TOKEN      = process.env.TELEGRAM_BOT_TOKEN;
 const CHANNEL_ID = process.env.TELEGRAM_CHANNEL_ID;
@@ -119,7 +120,9 @@ export function ligneValeur(v) {
   return `⚽ *${esc(titre)}*${v.heure ? ` — ${esc(v.heure)}` : ''}\n`
     + `🎯 ${esc(v.libelle)} — *à jouer au-dessus de ${esc(Number(v.coteJuste).toFixed(2))}* ${esc(CONSEIL_BOOKMAKER)}\n`
     + `💰 Meilleure cote vue : ${esc(Number(v.cote).toFixed(2))} (${esc(v.bookmaker)})${esc(mentionCommission(v.cote, v.bookmaker))}`
-    + ` · avantage +${esc((Number(v.avantage) * 100).toFixed(1))} %\n\n`;
+    + ` · avantage +${esc((Number(v.avantage) * 100).toFixed(1))} %\n`
+    + (phraseMise(v.cote_nette ?? coteNette(v.cote, v.bookmaker)) ? `📏 ${esc(phraseMise(v.cote_nette ?? coteNette(v.cote, v.bookmaker)))}\n` : '')
+    + '\n';
 }
 
 /** « (2,05 après commission) » pour une bourse de paris, rien sinon. Pur. */
@@ -162,6 +165,10 @@ export function texteBilan({ victor = [], marche = null } = {}) {
   if (n && bv?.periodes) {
     t += `\n📈 *Fiabilité dans la durée*\n`;
     for (const cle of ['semaine', 'mois', 'sixMois', 'annee']) t += ligneFiabilite(bv.periodes[cle].libelle, bv.periodes[cle]);
+  }
+  if (n && bv?.phare) {
+    t += `\n⭐ *Pari phare*\n`;
+    t += ligneFiabilite('Victoire à domicile, cote sous 2,00', bv.phare);
   }
   if (n && bv?.types?.length) {
     t += `\n🎯 *Par type de pari*\n`;
@@ -327,6 +334,12 @@ export async function broadcastDaily(victorData) {
       msgEvents += `${emoji} *${esc(ev.sport)}* | ${esc(ev.competition)}\n`;
       msgEvents += `🆚 *${esc(ev.equipe_a)} vs ${esc(ev.equipe_b)}* — ${esc(ev.heure)}\n`;
       msgEvents += `🎯 *Pronostic :* ${esc(ev.pronostic_principal)}\n`;
+      // Seul filtre resté gagnant sur des paris jamais vus (rejeu du 02/12,
+      // voir public/js/modules/mise.js). Sur cote de marché seulement.
+      const coteMarche = ev.cote_confirmee !== false && ev.cote_estimee != null && ev.cote_estimee !== '';
+      if (coteMarche && estPariPhare(ev.pari_code, ev.cote_estimee)) {
+        msgEvents += `⭐ *Pari phare* — ${esc('victoire à domicile à cote sous 2,00, le type de pari le plus fiable de Victor (à confirmer)')}\n`;
+      }
       // ── La cote peut manquer, et c'est légitime ────────────────
       // Depuis que le prompt exige un pari réellement coté, le modèle ne
       // remplit plus toujours "cote_estimee" lui-même : la vraie cote est
@@ -346,6 +359,13 @@ export async function broadcastDaily(victorData) {
         msgEvents += `💰 *Cote :* ~${esc(ev.cote_estimee)} | ${esc(avisVictor(ev.confiance))}\n`;
       } else {
         msgEvents += `💰 *Cote :* ${esc('non disponible')} | ${esc(avisVictor(ev.confiance))}\n`;
+      }
+
+      // Mise à gain constant : la seule règle de mise qui a amélioré le
+      // rejeu de l'historique (02/12). Sur la cote réellement touchée.
+      if (coteMarche) {
+        const mise = phraseMise(ev.cote_estimee);
+        if (mise) msgEvents += `📏 ${esc(mise)}\n`;
       }
 
       // ── Dire d'où vient la cote ────────────────────────────────
@@ -426,6 +446,7 @@ export async function broadcastDaily(victorData) {
 
     msgVerdict += `━━━━━━━━━━━━━━━━━━━━━\n`;
     msgVerdict += `_PronoSight — Victor IA | Jouer responsablement_\n`;
+    msgVerdict += `_${esc(MISE_EN_GARDE)}_\n`;
     // Message de prévention exigé en France pour toute communication sur les
     // jeux d'argent (ANJ). Indispensable avant de vendre un abonnement.
     msgVerdict += `_${esc(MENTION_PREVENTION)}_`;

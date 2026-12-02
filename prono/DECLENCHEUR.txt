@@ -18,6 +18,8 @@ rien
 #   analyse        où Victor gagne et perd : type de pari, cote, compétition, moteur… + audit + CLV (lecture seule)
 #   clv-valeurs    les values de marché battent-elles la cote de clôture ? commission retirée (lecture seule)
 #   pannes 21      quota de cotes épuisé, moteurs IA en panne : ce que la base en garde (lecture seule)
+#   systemes       quel système de paris aurait le plus rapporté, choisi puis testé sur l'historique,
+#                  et notation des values contrôlée par football-data.co.uk (lecture seule)
 #   sondes         football-data répond-il encore ? (2 requêtes)
 #   publiques      quelles sources gratuites couvrent la saison en cours
 #   site           le site n'affiche-t-il que du réel ? compétitions, cotes, routes (lecture seule)
