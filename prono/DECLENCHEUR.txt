@@ -1,4 +1,4 @@
-pannes 8
+rien
 
 # ── Comment s'en servir depuis un téléphone ──
 #
