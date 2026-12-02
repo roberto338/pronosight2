@@ -423,6 +423,8 @@ jobs:
             node prono/failles.js
             echo
             node scripts/clv-par-heure.js || echo "CLV par heure indisponible"
+            echo
+            node scripts/ecart-valeurs.js || echo "écart historique / réel indisponible"
             echo '```'
           } | tee -a $GITHUB_STEP_SUMMARY
 
