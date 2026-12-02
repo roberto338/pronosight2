@@ -65,6 +65,8 @@ export async function prematchProcessor(job) {
     // Lue par le contrôle de santé : une source qui se dégrade se voit ici
     // AVANT de couper Victor (le 21/09, rien ne l'annonçait).
     couverture:    result?.couverture ?? null,
+    // Quelle source a fourni quoi (football-data, secours API-Football, ESPN).
+    sources:       result?.sources ?? null,
     nbValeursMarche: nbValeurs,
     generatedAt:   new Date().toISOString(),
   };

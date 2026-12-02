@@ -55,6 +55,8 @@ for (const j of jobs) {
   console.log(`│ ${jour(j.created_at)} ${heure(j.created_at)}  #${j.id} ${j.name.padEnd(9)} ${j.status.padEnd(8)}`
     + `${nb != null ? ` ${String(nb).padStart(2)} prono` : '         '}`
     + ` rejets=${String(j.nb_rejets).padStart(2)}`
+    + `${j.result?.couverture ? ` couv=${j.result.couverture.avecDonnees}/${j.result.couverture.equipes}` : ''}`
+    + `${j.result?.sources ? ` [fd forme ${j.result.sources.footballData?.forme ?? '?'} · AF ${j.result.sources.apiFootballErreur ? `ERREUR ${j.result.sources.apiFootballErreur}` : (j.result.sources.apiFootball ?? '—')} · ESPN ${j.result.sources.espn ?? '—'}]` : ''}`
     + `  ${j.moteur ? `[${j.moteur}] ` : ''}${j.raison || ''}`
     + `${j.error ? `  ERREUR: ${String(j.error).slice(0, 160)}` : ''}`);
 }

@@ -389,6 +389,13 @@ export function dedupe(fixtures) {
   return [...map.values()];
 }
 
+// Dernière erreur d'API-Football (compte suspendu, quota…), lue par runVictor
+// pour l'enregistrer dans le résultat du job. Le 02/12, l'essai à blanc a
+// révélé « Your account is suspended » : l'avertissement n'existait que dans
+// les logs Render, que personne ne lit.
+let erreurApiFootball = null;
+export function derniereErreurApiFootball() { return erreurApiFootball; }
+
 /**
  * Tous les matchs du jour, toutes sources confondues.
  * @param {string} dateISO  YYYY-MM-DD
@@ -401,6 +408,7 @@ export async function getFixturesOfDay(dateISO, { extra = [] } = {}) {
   ]);
 
   const af = AF_KEY ? await fetchApiFootball(dateISO, { status: '' }) : { fixtures: [], error: null };
+  erreurApiFootball = af.error && af.error !== 'clé absente' ? String(af.error).slice(0, 200) : null;
   if (af.error && af.error !== 'clé absente') {
     console.warn(`   ⚠️  API-Football écartée: ${af.error}`);
   }

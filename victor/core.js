@@ -13,7 +13,7 @@ import {
   getFixturesOfDay, getResultsOfDay, buildFormIndex, getStandings, getH2H,
   getScorers, formatFixturesForPrompt, fetchWithTimeout,
   demarrerBudgetSources, arreterBudgetSources,
-  getContexteApiFootball, couvertureContexte, aDesDonnees,
+  getContexteApiFootball, couvertureContexte, aDesDonnees, derniereErreurApiFootball,
 } from './sources.js';
 import { getContexteEspn } from './espn.js';
 import { scoreEspnProno, lecteurScoresEspn } from './valeur-suivi.js';
@@ -700,6 +700,15 @@ export async function runVictor({ onEtape, majExistants = true } = {}) {
     + ` · secours API-Football : ${secours ? secours.rapport : 'non sollicité'}`
     + ` · secours ESPN : ${secoursEspn ? secoursEspn.rapport : 'non sollicité'}`;
   console.log(`   📋 Couverture : ${couverture.avecDonnees}/${couverture.equipes} équipe(s) documentée(s) — ${etatSources}`);
+  // Gardé dans le résultat du job : du 10 au 19/11, la couverture est tombée
+  // à quelques équipes sur des dizaines, et la base ne disait pas QUELLE
+  // source avait lâché — le détail n'existait que dans les logs Render.
+  const sources = {
+    footballData: { forme: formeFootballData, classement: classementFootballData },
+    apiFootball: secours ? String(secours.rapport || '').slice(0, 160) : null,
+    apiFootballErreur: derniereErreurApiFootball(),
+    espn: secoursEspn ? String(secoursEspn.rapport || '').slice(0, 160) : null,
+  };
 
   if (couverture.avecDonnees === 0) {
     console.warn(`⚠️  Aucune donnée de forme ni de classement — analyse annulée, IA non appelée`);
@@ -709,6 +718,7 @@ export async function runVictor({ onEtape, majExistants = true } = {}) {
       events: [],
       valeurs_marche: valeursMarche,
       couverture,
+      sources,
       raison: `sources de données vides : aucune forme ni aucun classement pour les ${couverture.equipes} équipe(s) du jour`
         + ` (${etatSources}). L'IA n'a pas été appelée`,
     };
@@ -1164,6 +1174,7 @@ Lance l'analyse complète et retourne le JSON. Réponds UNIQUEMENT avec ce JSON 
           : `aucun pronostic produit par l'IA (données disponibles pour ${couverture.avecDonnees}/${couverture.equipes} équipe(s))`)
       : undefined,
     couverture,
+    sources,
   };
 }
 
