@@ -14,7 +14,7 @@ import { poidsAnciennete, calculerForces, calculerLambdas } from './engine/ratin
 import { poissonPmf, matriceScores } from './engine/poisson.js';
 import { marchesDepuisMatrice } from './engine/markets.js';
 import { simuler, mulberry32, quantile } from './engine/montecarlo.js';
-import { devigoriser, edge, kelly, estValue, probasPuissance } from './engine/odds.js';
+import { devigoriser, edge, kelly, estValue, probasPuissance, probasShin } from './engine/odds.js';
 import { scoreConfiance } from './engine/confidence.js';
 import { analyserMatch } from './engine/index.js';
 import {
@@ -1011,6 +1011,16 @@ vrai('puissance : outsider moins probable qu\'en proportionnel', pp[2] < prop[2]
 vrai('puissance : favori plus probable qu\'en proportionnel', pp[0] > prop[0]);
 verifie('puissance : cote invalide refusée', probasPuissance([1.0, 2.0]), null);
 presque('puissance : marché sans marge inchangé', probasPuissance([2, 2])[0], 0.5, 1e-12);
+
+// Méthode de Shin (02/12) : biais favori-outsider.
+const ps = probasShin([1.50, 4.20, 7.00]);
+presque('shin : somme 1', ps[0] + ps[1] + ps[2], 1, 1e-9);
+verifie('shin : favori plus probable qu\'en proportionnel', ps[0] > (1 / 1.5) / (1 / 1.5 + 1 / 4.2 + 1 / 7), true);
+verifie('shin : outsider moins probable qu\'en proportionnel', ps[2] < (1 / 7) / (1 / 1.5 + 1 / 4.2 + 1 / 7), true);
+presque('shin : deux issues, somme 1', probasShin([1.9, 1.95]).reduce((a, b) => a + b, 0), 1, 1e-9);
+verifie('shin : cote invalide refusée', probasShin([1.0, 2.0]), null);
+presque('shin : marché sans marge inchangé', probasShin([2, 2])[0], 0.5, 1e-12);
+verifie('shin : branchée dans probasJustes', Math.abs(probasJustes({ AvgH: '1.5', AvgD: '4.2', AvgA: '7' }, AVANT_MATCH.moyenne, 'shin').x12['1'] - ps[0]) < 1e-12, true);
 
 // Value de marché : meilleure cote 2,20 contre prix juste du consensus
 // 1 / 0,482759 = 2,0714 → espérance +6,2 % : pari. Le nul (3,70 contre

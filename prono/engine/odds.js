@@ -86,6 +86,32 @@ export function probasPuissance(cotes = []) {
   return inv.map(x => x ** k);
 }
 
+/**
+ * Probabilités sans marge par la méthode de Shin (1993) : le bookmaker
+ * protège sa marge contre une part z de parieurs « initiés », et la répartit
+ * surtout sur les outsiders. C'est le modèle du biais favori-outsider : un
+ * outsider ressort moins probable, un favori plus probable, qu'avec la
+ * méthode proportionnelle — et que la méthode de la puissance, selon les cas.
+ *   p_i(z) = (√(z² + 4(1−z)·π_i²/B) − z) / (2(1−z)),  π_i = 1/cote_i,  B = Σ π_i
+ * z est trouvé par dichotomie pour que Σ p_i = 1 (Σ p_i décroît avec z).
+ * @param {number[]} cotes  les cotes d'UN marché complet (2 ou 3 issues)
+ * @returns {number[]|null}
+ */
+export function probasShin(cotes = []) {
+  const pi = cotes.map(c => 1 / Number(c));
+  if (pi.length < 2 || pi.some(x => !Number.isFinite(x) || x <= 0 || x >= 1)) return null;
+  const B = pi.reduce((a, x) => a + x, 0);
+  if (B <= 1 + 1e-12) return pi.map(x => x / B);
+  const probas = (z) => pi.map(x => (Math.sqrt(z * z + 4 * (1 - z) * x * x / B) - z) / (2 * (1 - z)));
+  const somme = (z) => probas(z).reduce((a, x) => a + x, 0);
+  let bas = 0, haut = 0.99;
+  for (let i = 0; i < 100; i++) {
+    const z = (bas + haut) / 2;
+    if (somme(z) > 1) bas = z; else haut = z;
+  }
+  return probas((bas + haut) / 2);
+}
+
 /** Espérance par unité misée : p × cote − 1. Positive = value théorique. */
 export function edge(proba, cote) {
   const p = Number(proba), c = Number(cote);
