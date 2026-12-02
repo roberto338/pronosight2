@@ -1470,6 +1470,38 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
 }
 
 // ══════════════════════════════════════════════
+// CALCULATEUR D'OFFRES (FREEBETS) — le résultat doit être le même quel que soit le score
+// ══════════════════════════════════════════════
+{
+  const FB = await import('../public/js/modules/freebets.js');
+  const proche = (a, b) => Math.abs(a - b) < 1e-9;
+  // Freebet 10 € à 4,00 sur l'extérieur, couverte domicile 1,95 et nul 3,60.
+  const f = FB.convertirFreebet({ montant: 10, coteJouee: 4, cotesCouverture: [1.95, 3.6] });
+  const S = f.couvertures, tot = S[0] + S[1];
+  verifie('freebet : gain si l\'issue jouée passe', proche(10 * 3 - tot, f.gain), true);
+  verifie('freebet : gain si la couverture 1 passe', proche(S[0] * 1.95 - tot, f.gain), true);
+  verifie('freebet : gain si la couverture 2 passe', proche(S[1] * 3.6 - tot, f.gain), true);
+  verifie('freebet : conversion plausible (≈ 63 %)', Math.round(f.taux * 100), 63);
+  // Lay sur une bourse à 4,20, commission 5 %.
+  const l = FB.convertirFreebetLay({ montant: 10, coteJouee: 4, coteLay: 4.2, commission: 0.05 });
+  verifie('lay : gain si l\'issue passe (freebet gagne, lay perd)', proche(30 - l.miseLay * 3.2, l.gain), true);
+  verifie('lay : gain si l\'issue perd (lay gagne, commission)', proche(l.miseLay * 0.95, l.gain), true);
+  // Pari remboursé : mise 20 € à 3,00, couverture 1,40 et 6,00, freebet reconvertie à 70 %.
+  const r = FB.pariRembourse({ mise: 20, coteJouee: 3, cotesCouverture: [1.4, 6], tauxFreebet: 0.7 });
+  const Sr = r.couvertures, totR = Sr[0] + Sr[1];
+  verifie('remboursé : issue jouée gagne', proche(20 * 2 - totR, r.gain), true);
+  verifie('remboursé : couverture gagne, freebet reçue', proche(Sr[0] * 1.4 - totR - 20 + 0.7 * 20, r.gain), true);
+  // Pari qualificatif : coût faible et identique partout.
+  const q = FB.pariQualificatif({ mise: 10, coteJouee: 2.0, cotesCouverture: [1.9] });
+  verifie('qualificatif : identique des deux côtés', proche(10 * 1.0 - q.couvertures[0], q.gain) && proche(q.couvertures[0] * 0.9 - 10, q.gain), true);
+  verifie('qualificatif : coût de l\'ordre de 2 %', q.gain < 0 && q.gain > -1, true);
+  verifie('freebet : saisie invalide → rien', FB.convertirFreebet({ montant: 10, coteJouee: 4, cotesCouverture: ['abc'] }), null);
+  verifie('champs : virgule acceptée', FB.calculerDepuisChamps('freebet', { montant: '10', cote: '4', couverture: '1,5 ; 4,2' }).r?.couvertures.length, 2);
+  verifie('html : résultat lisible', FB.htmlResultatFreebet(f, { cotesCouverture: [1.95, 3.6] }).includes('Résultat garanti'), true);
+  verifie('html : rappel un seul compte', FB.htmlFreebets().includes('Un seul compte par personne'), true);
+}
+
+// ══════════════════════════════════════════════
 // CONFIRMATION PAR LE MARCHÉ LE PLUS PRÉCIS (mesure parallèle, 02/12)
 // ══════════════════════════════════════════════
 {
