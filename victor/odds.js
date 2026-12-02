@@ -138,6 +138,9 @@ function moyenne(valeurs) {
 }
 
 /** Agrège les bookmakers d'un évènement en cotes moyennes par marché. */
+/** Bookmakers de référence, du plus juste au moins juste. */
+export const SHARPS = [/^pinnacle/i, /^betfair(?!.*sportsbook)/i, /^matchbook/i, /^smarkets/i];
+
 export function agregerEvenement(ev) {
   const h2h = { home: [], draw: [], away: [] };
   const totals = new Map(); // seuil -> { over: [], under: [] }
@@ -160,6 +163,32 @@ export function agregerEvenement(ev) {
     const nette = coteNette(c, bookmaker);
     if (!meilleures[cle] || nette > meilleures[cle].nette) meilleures[cle] = { cote: c, nette, bookmaker: bookmaker || '?' };
   };
+
+  // Le marché complet des bookmakers les plus précis (Pinnacle, bourses de
+  // paris) : référence « sharp » du juste prix. L'enquête du 02/12
+  // (scripts/ecart-valeurs.js) a montré que quand une bourse contredit la
+  // moyenne des bookmakers, c'est elle qui a raison. Voir probaSharp.
+  const sharps = {};
+  for (const bk of ev.bookmakers || []) {
+    const titre = String(bk.title || '');
+    if (!SHARPS.some(r => r.test(titre))) continue;
+    const marche = {};
+    for (const m of bk.markets || []) {
+      for (const o of m.outcomes || []) {
+        const c = Number(o.price);
+        if (!(c >= 1.01)) continue;
+        if (m.key === 'h2h') {
+          if (o.name === ev.home_team) marche['1X2:HOME'] = c;
+          else if (o.name === ev.away_team) marche['1X2:AWAY'] = c;
+          else if (o.name === 'Draw') marche['1X2:DRAW'] = c;
+        } else if (m.key === 'totals' && o.point != null) {
+          if (o.name === 'Over') marche[`OU:OVER:${o.point}`] = c;
+          else if (o.name === 'Under') marche[`OU:UNDER:${o.point}`] = c;
+        }
+      }
+    }
+    if (Object.keys(marche).length) sharps[titre] = marche;
+  }
 
   for (const bk of ev.bookmakers || []) {
     for (const m of bk.markets || []) {
@@ -192,7 +221,7 @@ export function agregerEvenement(ev) {
     if (under) marches[`OU:UNDER:${seuil}`] = under;
   }
 
-  return { marches, meilleures, bookmakers: (ev.bookmakers || []).length };
+  return { marches, meilleures, sharps, bookmakers: (ev.bookmakers || []).length };
 }
 
 /** Résumé lisible injecté dans le prompt. */
@@ -367,9 +396,9 @@ export async function getOdds(fixtures = []) {
         });
         if (!f || !f.fixtureId) continue;
 
-        const { marches, meilleures, bookmakers } = agregerEvenement(ev);
+        const { marches, meilleures, sharps, bookmakers } = agregerEvenement(ev);
         if (Object.keys(marches).length === 0) continue;
-        out.set(f.fixtureId, { marches, meilleures, bookmakers, resume: resumer(marches) });
+        out.set(f.fixtureId, { marches, meilleures, sharps, bookmakers, resume: resumer(marches) });
       }
     } catch (err) {
       console.warn(`   ⚠️  Cotes ${sport}: ${err.name === 'AbortError' ? 'timeout' : err.message}`);

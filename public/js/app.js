@@ -16,6 +16,7 @@ import { creerPari, bilanParis, courbeBankroll, versCsv, codeDepuisMarche, paris
 import { htmlCombines, genererCombines, evaluerCombine } from './modules/combines.js';
 import { MENTION_COURTE } from './modules/prevention.js';
 import { estPariPhare, texteMise, EXPLICATION_PHARE } from './modules/mise.js';
+import { htmlFreebets, htmlResultatFreebet, calculerDepuisChamps } from './modules/freebets.js';
 // ══════════════════════════════════════════════
 // VARIABLES GLOBALES
 // ══════════════════════════════════════════════
@@ -1258,7 +1259,9 @@ function dessinerMesParis() {
   const el = document.getElementById('historyView');
   if (!el) return;
   const paris = lireParis(), b0 = bankrollDepart();
-  el.innerHTML = htmlMesParis(paris, bilanParis(paris, { bankrollInitiale: b0 }), { bankrollInitiale: b0, filtre: _filtreParis });
+  el.innerHTML = htmlMesParis(paris, bilanParis(paris, { bankrollInitiale: b0 }), { bankrollInitiale: b0, filtre: _filtreParis })
+    + htmlFreebets();
+  choisirFreebet(_typeFreebet);
   reglerAuto();
   dessinerCourbe(courbeBankroll(paris, b0));
 }
@@ -1505,6 +1508,30 @@ function filterProno(sport, btn) {
   if (btn) btn.classList.add('active');
   _renderPronoList();
 }
+// ── Calculateur d'offres (freebets) : voir modules/freebets.js ──
+let _typeFreebet = 'freebet';
+const CHAMPS_FREEBET = { freebet: ['fbCouv'], lay: ['fbLay', 'fbCommission'], rembourse: ['fbCouv', 'fbTaux'], qualificatif: ['fbCouv'] };
+function choisirFreebet(type) {
+  _typeFreebet = CHAMPS_FREEBET[type] ? type : 'freebet';
+  document.querySelectorAll('#fbTypes .tab').forEach(b => b.classList.toggle('active', b.dataset.fb === _typeFreebet));
+  for (const id of ['fbCouv', 'fbLay', 'fbCommission', 'fbTaux']) {
+    const champ = document.getElementById(id)?.closest('.fb-champ');
+    if (champ) champ.style.display = CHAMPS_FREEBET[_typeFreebet].includes(id) ? '' : 'none';
+  }
+  calculerFreebet();
+}
+function calculerFreebet() {
+  const v = (id) => document.getElementById(id)?.value ?? '';
+  const sortie = document.getElementById('fbResultat');
+  if (!sortie) return;
+  const { r, couv } = calculerDepuisChamps(_typeFreebet, {
+    montant: v('fbMontant'), cote: v('fbCote'), couverture: v('fbCouv'), lay: v('fbLay'), commission: v('fbCommission'), taux: v('fbTaux'),
+  });
+  sortie.innerHTML = htmlResultatFreebet(r, { cotesCouverture: couv });
+}
+window.choisirFreebet = choisirFreebet;
+window.calculerFreebet = calculerFreebet;
+
 window.filterProno = filterProno;
 
 function renderPronoVictor() {

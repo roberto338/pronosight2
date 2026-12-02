@@ -29,17 +29,28 @@ export async function enregistrerValeursMarche(dateISO, signaux = []) {
   let ecrits = 0;
   for (const s of signaux) {
     try {
-      const { rowCount } = await query(
+      const { rowCount, rows } = await query(
         `INSERT INTO ps_valeurs_marche
            (date, match, competition, equipe_a, equipe_b, debut_utc, sport_key, code_compet,
             pari_code, libelle, cote, bookmaker, proba_juste, avantage, nb_bookmakers)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-         ON CONFLICT (date, match, pari_code) DO NOTHING`,
+         ON CONFLICT (date, match, pari_code) DO NOTHING
+         RETURNING id`,
         [dateISO, s.match, s.competition || null, s.equipe_a, s.equipe_b, s.debutUTC || null,
          s.sportKey || null, s.codeCompet || null, s.pari_code, s.libelle || null,
          s.cote, s.bookmaker || null, s.probaJuste, s.avantage, s.bookmakers ?? null],
       );
       ecrits += rowCount;
+      // Mesure en parallèle (migration 017) : le juste prix du bookmaker le
+      // plus précis à la publication. Jamais bloquant.
+      if (rows?.[0]?.id && Number(s.probaSharp) > 0) {
+        await query(
+          `INSERT INTO ps_valeurs_sharp (valeur_id, date, proba_sharp, source, avantage_sharp)
+           VALUES ($1, $2, $3, $4, $5) ON CONFLICT (valeur_id) DO NOTHING`,
+          [rows[0].id, dateISO, Number(s.probaSharp.toFixed(5)), String(s.sourceSharp || '').slice(0, 40),
+           s.avantageSharp == null ? null : Number(s.avantageSharp.toFixed(4))],
+        ).catch(err => console.warn(`   ⚠️  Juste prix « sharp » non enregistré (${s.match}) : ${err.message}`));
+      }
     } catch (err) {
       console.warn(`   ⚠️  Value de marché non enregistrée (${s.match}) : ${err.message}`);
     }

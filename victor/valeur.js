@@ -100,7 +100,7 @@ export function prixJuste(cotesDuMatch, pariCode) {
  *                  cote, bookmaker, probaJuste, coteJuste, avantage}>}
  */
 export function detecterValeursMarche(fixtures = [], cotes = new Map(), {
-  seuil = SEUIL_VALEUR_MARCHE, coteMax = COTE_MAX_VALEUR, max = MAX_SIGNAUX,
+  seuil = SEUIL_VALEUR_MARCHE, coteMax = COTE_MAX_VALEUR, max = MAX_SIGNAUX, confirmation = CONFIRMATION_SHARP,
 } = {}) {
   const signaux = [];
   for (const f of fixtures) {
@@ -115,6 +115,9 @@ export function detecterValeursMarche(fixtures = [], cotes = new Map(), {
       if (nette >= coteMax) continue;
       const avantage = nette * p - 1;
       if (avantage <= seuil) continue;
+      const sharp = probaSharp(c.sharps, code);
+      const avantageSharp = sharp ? nette * sharp.proba - 1 : null;
+      if (confirmation && avantageSharp !== null && avantageSharp <= 0) continue;
       signaux.push({
         match: `${f.home} vs ${f.away}`,
         competition: f.competition || '',
@@ -129,6 +132,10 @@ export function detecterValeursMarche(fixtures = [], cotes = new Map(), {
         coteJuste: 1 / p,
         avantage,
         bookmakers: c.bookmakers,
+        // Mesure en parallèle : le juste prix du bookmaker le plus précis.
+        probaSharp: sharp ? sharp.proba : null,
+        sourceSharp: sharp ? sharp.source : null,
+        avantageSharp,
         // Pour noter le signal après le match (victor/valeur-suivi.js).
         debutUTC: f.debutUTC || null,
         sportKey: f.sportKey || null,
@@ -146,5 +153,33 @@ export function detecterValeursMarche(fixtures = [], cotes = new Map(), {
   return [...parMatch.values()].sort((a, b) => b.avantage - a.avantage).slice(0, max);
 }
 
-export default { probasPuissance, probasJustesMatch, prixJuste, detecterValeursMarche,
+/**
+ * Juste prix du bookmaker le plus précis disponible (Pinnacle, sinon une
+ * bourse de paris), marge retirée sur SON marché complet. Pur.
+ * @param {object} sharps  { titre: { code: cote } } (victor/odds.js)
+ * @param {string[]} ordre motifs des bookmakers, du plus juste au moins juste
+ * @returns {{proba:number, source:string}|null}
+ */
+export function probaSharp(sharps = {}, code = '', ordre = [/^pinnacle/i, /^betfair/i, /^matchbook/i, /^smarkets/i]) {
+  const famille = String(code).startsWith('1X2:') ? ['1X2:HOME', '1X2:DRAW', '1X2:AWAY']
+    : /^OU:(OVER|UNDER):/.test(code) ? [`OU:OVER:${code.split(':')[2]}`, `OU:UNDER:${code.split(':')[2]}`] : null;
+  if (!famille) return null;
+  const titres = Object.keys(sharps || {});
+  for (const motif of ordre) {
+    for (const t of titres.filter(x => motif.test(x))) {
+      const m = sharps[t];
+      if (!famille.every(k => Number(m?.[k]) > 1)) continue;
+      const p = probasPuissance(famille.map(k => Number(m[k])));
+      if (p) return { proba: p[famille.indexOf(code)], source: t };
+    }
+  }
+  return null;
+}
+
+// Confirmation par le marché le plus précis : mesurée en parallèle d'abord
+// (chaque signal porte avantageSharp, enregistré à part). Le filtre ne
+// s'active que sur VALEURS_CONFIRMATION_SHARP=1, une fois la mesure faite.
+export const CONFIRMATION_SHARP = process.env.VALEURS_CONFIRMATION_SHARP === '1';
+
+export default { probasPuissance, probasJustesMatch, prixJuste, detecterValeursMarche, probaSharp, CONFIRMATION_SHARP,
   SEUIL_VALEUR_MARCHE, COTE_MAX_VALEUR, MIN_BOOKMAKERS, MAX_SIGNAUX };
