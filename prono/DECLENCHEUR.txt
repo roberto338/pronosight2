@@ -1,4 +1,4 @@
-rien
+diagnostic 25
 
 # ── Comment s'en servir depuis un téléphone ──
 #
