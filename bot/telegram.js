@@ -314,6 +314,11 @@ export async function broadcastDaily(victorData) {
       : `🎙️ *VICTOR — Analyse du ${esc(date)}*\n_Généré à ${esc(genAt)}_\n`;
     msgEvents    += `━━━━━━━━━━━━━━━━━━━━━\n\n`;
 
+    // L'étiquette de confiance est l'avis de l'IA, pas une probabilité :
+    // mesurée au 24/11, ses « Élevée » réussissaient 59 % du temps, ce que
+    // prévoyaient déjà les cotes. Le chiffre qui compte est celui du marché
+    // (« le marché lui donne X % de chances »), affiché juste au-dessus.
+    const avisVictor = (c) => (c ? `avis de Victor : ${String(c).toLowerCase()}` : 'avis de Victor : —');
     const eventsToShow = events.slice(0, 6);
     for (const ev of eventsToShow) {
       const emoji     = getEmojiBySport(ev.sport);
@@ -336,11 +341,11 @@ export async function broadcastDaily(victorData) {
         if (ev.cote_juste && ev.proba_juste) {
           msgEvents += `📐 *À jouer au-dessus de ${esc(Number(ev.cote_juste).toFixed(2))}* — ${esc(CONSEIL_BOOKMAKER)} (le marché lui donne ${esc(Math.round(ev.proba_juste * 100))} % de chances)\n`;
         }
-        msgEvents += `💰 *Meilleure cote vue :* ${esc(Number(ev.cote_max).toFixed(2))} (${esc(ev.bookmaker_max)})${esc(mentionCommission(ev.cote_max, ev.bookmaker_max))} | ${esc(ev.confiance)}\n`;
+        msgEvents += `💰 *Meilleure cote vue :* ${esc(Number(ev.cote_max).toFixed(2))} (${esc(ev.bookmaker_max)})${esc(mentionCommission(ev.cote_max, ev.bookmaker_max))} | ${esc(avisVictor(ev.confiance))}\n`;
       } else if (coteAffichable) {
-        msgEvents += `💰 *Cote :* ~${esc(ev.cote_estimee)} | ${esc(ev.confiance)}\n`;
+        msgEvents += `💰 *Cote :* ~${esc(ev.cote_estimee)} | ${esc(avisVictor(ev.confiance))}\n`;
       } else {
-        msgEvents += `💰 *Cote :* ${esc('non disponible')} | ${esc(ev.confiance)}\n`;
+        msgEvents += `💰 *Cote :* ${esc('non disponible')} | ${esc(avisVictor(ev.confiance))}\n`;
       }
 
       // ── Dire d'où vient la cote ────────────────────────────────
