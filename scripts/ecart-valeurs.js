@@ -38,6 +38,14 @@ const { rows } = await query(`
   SELECT id, to_char(date, 'YYYY-MM-DD') AS date, competition, sport_key, equipe_a, equipe_b,
          pari_code, cote, bookmaker, proba_juste, nb_bookmakers, gagne
   FROM ps_valeurs_marche ORDER BY date, id`);
+// Juste prix du marché le plus précis à la publication (migration 017).
+const sharp = new Map();
+try {
+  const { rows: sh } = await query(`SELECT valeur_id, proba_sharp, source, avantage_sharp FROM ps_valeurs_sharp`);
+  for (const x of sh) sharp.set(x.valeur_id, x);
+} catch (err) {
+  console.log(`(juste prix « sharp » illisible : ${err.message})`);
+}
 await pool.end();
 
 // ── A. La stratégie de l'historique, pendant notre période réelle ──
@@ -116,6 +124,28 @@ groupe('marché', m => m.marche);
 groupe('cote', m => (m.nette < 2.6 ? '< 2,60' : '≥ 2,60'));
 groupe('bourse de paris', m => (m.bourse ? 'oui (écartées depuis le 29/10)' : 'non'));
 groupe('mois', m => m.v.date.slice(0, 7));
+
+// ── D. Confirmation par le marché le plus précis (mesure parallèle, 017) ──
+console.log('\n── D. La value était-elle confirmée par Pinnacle ou une bourse à la publication ? ──');
+const avecSharp = mesures.filter(m => sharp.has(m.v.id) && sharp.get(m.v.id).avantage_sharp != null);
+if (!avecSharp.length) console.log('  pas encore de value mesurée avec son juste prix « sharp »');
+for (const [nom, f] of [['confirmée (cote > juste prix sharp)', m => Number(sharp.get(m.v.id).avantage_sharp) > 0],
+  ['contredite (cote ≤ juste prix sharp)', m => Number(sharp.get(m.v.id).avantage_sharp) <= 0]]) {
+  const l = avecSharp.filter(f);
+  if (!l.length) continue;
+  const notees = l.filter(m => m.v.gagne === true || m.v.gagne === false);
+  const roi = notees.length ? notees.reduce((a, m) => a + (m.v.gagne ? m.nette - 1 : -1), 0) / notees.length : null;
+  console.log(`  ${nom.padEnd(38)} ${String(l.length).padStart(3)} · CLV ${pct(moy(l.map(m => m.clv)))} ${icm(l.map(m => m.clv))} · rendement ${pct(roi)} (${notees.length} notées)`);
+}
+// Toutes les values enregistrées avec leur juste prix sharp, mesurables ou non dans les fichiers.
+const toutes = rows.filter(v => sharp.has(v.id) && sharp.get(v.id).avantage_sharp != null && (v.gagne === true || v.gagne === false));
+for (const [nom, f] of [['toutes notées, confirmées', v => Number(sharp.get(v.id).avantage_sharp) > 0],
+  ['toutes notées, contredites', v => Number(sharp.get(v.id).avantage_sharp) <= 0]]) {
+  const l = toutes.filter(f);
+  if (!l.length) continue;
+  const roi = l.reduce((a, v) => a + (v.gagne ? coteNette(Number(v.cote), v.bookmaker) - 1 : -1), 0) / l.length;
+  console.log(`  ${nom.padEnd(38)} ${String(l.length).padStart(3)} · rendement ${pct(roi)}`);
+}
 
 console.log(`
 Lecture :

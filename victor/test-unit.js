@@ -1470,6 +1470,39 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
 }
 
 // ══════════════════════════════════════════════
+// CONFIRMATION PAR LE MARCHÉ LE PLUS PRÉCIS (mesure parallèle, 02/12)
+// ══════════════════════════════════════════════
+{
+  const { probaSharp, detecterValeursMarche } = await import('./valeur.js');
+  const { agregerEvenement } = await import('./odds.js');
+  const ev = { home_team: 'Lens', away_team: 'Lille', bookmakers: [
+    { title: 'Pinnacle', markets: [{ key: 'h2h', outcomes: [{ name: 'Lens', price: 2.10 }, { name: 'Lille', price: 3.60 }, { name: 'Draw', price: 3.40 }] }] },
+    { title: 'Betfair', markets: [{ key: 'h2h', outcomes: [{ name: 'Lens', price: 2.14 }, { name: 'Lille', price: 3.70 }, { name: 'Draw', price: 3.50 }] }] },
+    { title: 'Unibet', markets: [{ key: 'h2h', outcomes: [{ name: 'Lens', price: 2.30 }, { name: 'Lille', price: 3.20 }, { name: 'Draw', price: 3.20 }] }] },
+  ] };
+  const agr = agregerEvenement(ev);
+  verifie('sharp : marchés de Pinnacle et Betfair gardés', Object.keys(agr.sharps).sort().join(), 'Betfair,Pinnacle');
+  verifie('sharp : Unibet n\'est pas une référence', 'Unibet' in agr.sharps, false);
+  const ps = probaSharp(agr.sharps, '1X2:HOME');
+  verifie('sharp : Pinnacle d\'abord', ps?.source, 'Pinnacle');
+  verifie('sharp : probabilité sans marge', ps.proba > 0.45 && ps.proba < 1 / 2.10, true);
+  verifie('sharp : Betfair si pas de Pinnacle', probaSharp({ Betfair: agr.sharps.Betfair }, '1X2:HOME')?.source, 'Betfair');
+  verifie('sharp : marché incomplet → rien', probaSharp({ Pinnacle: { '1X2:HOME': 2.1 } }, '1X2:HOME'), null);
+  verifie('sharp : over/under', probaSharp({ Pinnacle: { 'OU:OVER:2.5': 1.9, 'OU:UNDER:2.5': 1.95 } }, 'OU:UNDER:2.5')?.proba < 0.5, true);
+  // Le signal porte la mesure, sans filtrer par défaut.
+  const cotes = { marches: { '1X2:HOME': 2.20, '1X2:DRAW': 3.30, '1X2:AWAY': 3.40 }, bookmakers: 9,
+    meilleures: { '1X2:HOME': { cote: 2.45, nette: 2.45, bookmaker: 'Unibet' } }, sharps: agr.sharps };
+  const fx = [{ fixtureId: 'e1', home: 'Lens', away: 'Lille' }];
+  const sig = detecterValeursMarche(fx, new Map([['e1', cotes]]), { seuil: 0.02 });
+  verifie('sharp : avantage sharp mesuré sur le signal', sig[0]?.sourceSharp === 'Pinnacle' && Number.isFinite(sig[0]?.avantageSharp), true);
+  // Pinnacle donne Lens à 2,80 : à 2,45, le pari est SOUS son juste prix.
+  const contredit = { ...cotes, sharps: { Pinnacle: { '1X2:HOME': 2.80, '1X2:DRAW': 3.30, '1X2:AWAY': 2.60 } } };
+  verifie('sharp : contredit, publié quand même par défaut', detecterValeursMarche(fx, new Map([['e1', contredit]]), { seuil: 0.02 }).length, 1);
+  verifie('sharp : contredit, écarté avec la confirmation', detecterValeursMarche(fx, new Map([['e1', contredit]]), { seuil: 0.02, confirmation: true }).length, 0);
+  verifie('sharp : sans référence, la confirmation ne bloque pas', detecterValeursMarche(fx, new Map([['e1', { ...cotes, sharps: {} }]]), { seuil: 0.02, confirmation: true }).length, 1);
+}
+
+// ══════════════════════════════════════════════
 // PRIX DU MARCHÉ ENREGISTRÉ AVEC CHAQUE PRONO (migration 016)
 // ══════════════════════════════════════════════
 {
