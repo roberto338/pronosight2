@@ -1,4 +1,4 @@
--- 27 tables en prod
+-- 28 tables en prod
 
 CREATE TABLE IF NOT EXISTS nexus_bankroll (
   id               SERIAL,
@@ -398,6 +398,17 @@ CREATE TABLE IF NOT EXISTS ps_valeurs_marche (
 CREATE INDEX IF NOT EXISTS idx_valeurs_marche_a_noter ON public.ps_valeurs_marche USING btree (date) WHERE (gagne IS NULL);
 CREATE INDEX IF NOT EXISTS idx_valeurs_marche_date ON public.ps_valeurs_marche USING btree (date DESC);
 CREATE UNIQUE INDEX uq_valeurs_marche ON public.ps_valeurs_marche USING btree (date, match, pari_code);
+
+CREATE TABLE IF NOT EXISTS ps_valeurs_sharp (
+  valeur_id        INTEGER NOT NULL,
+  date             DATE NOT NULL,
+  proba_sharp      NUMERIC NOT NULL,
+  source           VARCHAR(40),
+  avantage_sharp   NUMERIC,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_valeurs_sharp_date ON public.ps_valeurs_sharp USING btree (date DESC);
 
 CREATE TABLE IF NOT EXISTS ps_victor_patterns (
   id               SERIAL,
