@@ -1027,28 +1027,32 @@ Lance l'analyse complète et retourne le JSON. Réponds UNIQUEMENT avec ce JSON 
   // le job de 7h a publié « Juventus vs Celta Vigo » (victoire Celta) et
   // celui de 13h « Celta Vigo vs Juventus » (victoire Juventus), deux
   // pronos contradictoires sur un même match. On compare la paire.
-  const dejaPublies = new Map();   // paire sans ordre → sens publié « a|b »
-  const ecartes = new Set();       // écartés car déjà publiés à l'envers : ni diffusés ni comptés
-  const sens = (a, b) => `${normalizeTeam(a || '')}|${normalizeTeam(b || '')}`;
+  //
+  // Et on la compare avec les mêmes règles que l'appariement des scores :
+  // le 21/11, « Norwich City vs Cardiff City » (7h) et « Norwich vs
+  // Cardiff » (13h) sont passés tous les deux, la comparaison exacte des
+  // noms ne reconnaissant pas le même match. Deux pronos, comptés deux fois.
+  const dejaPublies = [];          // { a, b } normalisés, dans le sens publié
+  const ecartes = new Set();       // écartés car déjà publiés sous un autre libellé : ni diffusés ni comptés
   try {
     const { rows } = await query(
       `SELECT equipe_a, equipe_b FROM ps_pronostics WHERE date = $1`, [dateISO]);
-    for (const r of rows) {
-      const k = clePaire(r.equipe_a, r.equipe_b);
-      if (k) dejaPublies.set(k, sens(r.equipe_a, r.equipe_b));
-    }
+    for (const r of rows) noterPublie(dejaPublies, r.equipe_a, r.equipe_b);
   } catch (err) {
     console.warn(`   ⚠️  Pronos déjà publiés illisibles : ${err.message}`);
   }
 
   for (const ev of events) {
-    const paire = clePaire(ev.equipe_a, ev.equipe_b);
-    const publie = paire ? dejaPublies.get(paire) : undefined;
+    const publie = dejaPublie(dejaPublies, ev.equipe_a, ev.equipe_b);
     // Le job de 13h ne touche jamais au matin ; celui de 7h peut mettre à
-    // jour son propre prono (même sens), jamais en créer un second à l'envers.
-    if (publie && (!majExistants || publie !== sens(ev.equipe_a, ev.equipe_b))) {
-      console.log(`   ↩️  ${ev.match} — déjà publié${publie !== sens(ev.equipe_a, ev.equipe_b) ? ' dans l\'autre sens' : ' ce matin'}, ignoré`);
-      if (publie !== sens(ev.equipe_a, ev.equipe_b)) ecartes.add(ev);
+    // jour son propre prono (même libellé), jamais en créer un second, ni
+    // à l'envers ni sous un autre nom d'équipe.
+    const memeLibelle = publie?.sens === 'meme' && publie.exact;
+    if (publie && (!majExistants || !memeLibelle)) {
+      const pourquoi = publie.sens === 'inverse' ? ' dans l\'autre sens'
+        : !publie.exact ? ` sous un autre nom (${publie.libelle})` : ' ce matin';
+      console.log(`   ↩️  ${ev.match} — déjà publié${pourquoi}, ignoré`);
+      if (!memeLibelle) ecartes.add(ev);
       continue;
     }
     try {
@@ -1130,7 +1134,7 @@ Lance l'analyse complète et retourne le JSON. Réponds UNIQUEMENT avec ce JSON 
       );
       // Aucune ligne renvoyée = ON CONFLICT DO NOTHING, le pronostic
       // existait déjà et a été publié plus tôt.
-      if (paire) dejaPublies.set(paire, sens(ev.equipe_a, ev.equipe_b));
+      noterPublie(dejaPublies, ev.equipe_a, ev.equipe_b);
       if (ecrit.length > 0) {
         nouveaux.push(ev);
         console.log(`   ✅ ${ev.match} — ${ev.pronostic_principal} (${ev.confiance})`);
@@ -1268,6 +1272,32 @@ function teamsMatch(a, b) {
 export function clePaire(a, b) {
   const na = normalizeTeam(a || ''), nb = normalizeTeam(b || '');
   return na && nb ? [na, nb].sort().join('|') : null;
+}
+
+/** Ajoute un match publié à la liste des déjà publiés du jour. */
+export function noterPublie(publies, a, b) {
+  const na = normalizeTeam(a || ''), nb = normalizeTeam(b || '');
+  if (na && nb) publies.push({ a: na, b: nb, libelle: `${a} vs ${b}` });
+}
+
+/**
+ * Le match (a, b) a-t-il déjà été publié ce jour ? Les deux équipes doivent
+ * correspondre (mêmes règles que l'appariement des scores : « Norwich » vaut
+ * « Norwich City », « Manchester City » ne vaut pas « Manchester United »).
+ * @returns {null | {sens: 'meme'|'inverse', exact: boolean, libelle: string}}
+ *   exact : même libellé à la normalisation près (le prono peut être mis à jour).
+ * Pur.
+ */
+export function dejaPublie(publies, a, b) {
+  const na = normalizeTeam(a || ''), nb = normalizeTeam(b || '');
+  if (!na || !nb) return null;
+  let trouve = null;
+  for (const p of publies) {
+    if (na === p.a && nb === p.b) return { sens: 'meme', exact: true, libelle: p.libelle };
+    if (!trouve && teamsMatch(na, p.a) && teamsMatch(nb, p.b)) trouve = { sens: 'meme', exact: false, libelle: p.libelle };
+    if (!trouve && teamsMatch(na, p.b) && teamsMatch(nb, p.a)) trouve = { sens: 'inverse', exact: false, libelle: p.libelle };
+  }
+  return trouve;
 }
 
 /**

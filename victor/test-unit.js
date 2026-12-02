@@ -1432,6 +1432,25 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
 }
 
 // ══════════════════════════════════════════════
+// MÊME MATCH SOUS DEUX NOMS (Norwich City / Norwich, 21/11)
+// ══════════════════════════════════════════════
+{
+  const { dejaPublie, noterPublie } = await import('./core.js');
+  const pub = [];
+  noterPublie(pub, 'Norwich City', 'Cardiff City');
+  noterPublie(pub, 'Manchester City', 'Arsenal');
+  verifie('doublon : même libellé → exact, mise à jour permise', JSON.stringify(dejaPublie(pub, 'Norwich City', 'Cardiff City')), JSON.stringify({ sens: 'meme', exact: true, libelle: 'Norwich City vs Cardiff City' }));
+  verifie('doublon : « Norwich vs Cardiff » reconnu', dejaPublie(pub, 'Norwich', 'Cardiff')?.exact, false);
+  verifie('doublon : « Norwich vs Cardiff » cite le prono existant', dejaPublie(pub, 'Norwich', 'Cardiff')?.libelle, 'Norwich City vs Cardiff City');
+  verifie('doublon : autre nom ET autre sens → inverse', dejaPublie(pub, 'Cardiff', 'Norwich')?.sens, 'inverse');
+  verifie('doublon : sens inverse exact → inverse', dejaPublie(pub, 'Cardiff City', 'Norwich City')?.sens, 'inverse');
+  verifie('doublon : Manchester United n\'est pas Manchester City', dejaPublie(pub, 'Manchester United', 'Arsenal'), null);
+  verifie('doublon : une seule équipe commune → pas un doublon', dejaPublie(pub, 'Norwich City', 'Watford'), null);
+  verifie('doublon : accents et casse ignorés', dejaPublie(pub, 'norwich city', 'CARDIFF CITY')?.exact, true);
+  verifie('doublon : équipe manquante → rien', dejaPublie(pub, 'Norwich City', ''), null);
+}
+
+// ══════════════════════════════════════════════
 // BILAN PAR TYPE DE PARI ET PAR COTE
 // ══════════════════════════════════════════════
 {

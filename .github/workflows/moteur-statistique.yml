@@ -344,33 +344,41 @@ jobs:
           git fetch -q origin master
           ATTENDU=$(git rev-parse --short=7 origin/master)
           # Le plan gratuit endort le service : le premier appel peut
-          # prendre une minute, d'où les relances.
-          STATUT=""
+          # prendre une minute, d'où les relances. Une réponse qui n'est pas
+          # du JSON (page d'erreur de Render, service suspendu) est affichée
+          # telle quelle au lieu de faire échouer l'étape.
+          CODE=""
           for i in 1 2 3; do
-            STATUT=$(curl -sS --max-time 90 "$APP/api/status") && break
+            CODE=$(curl -sS --max-time 90 -o statut.txt -w '%{http_code}' "$APP/api/status") && [ "$CODE" = "200" ] && break
             sleep 15
           done
-          SANTE=$(curl -sS --max-time 120 "$APP/api/victor/health?sources=0" || echo '{"ok":false,"error":"injoignable"}')
-          DEPLOYE=$(echo "$STATUT" | jq -r '.commit // "inconnu"')
+          SANTE_CODE=$(curl -sS --max-time 120 -o sante.txt -w '%{http_code}' "$APP/api/victor/health?sources=0" || echo "injoignable")
+          if jq -e . statut.txt >/dev/null 2>&1; then
+            DEPLOYE=$(jq -r '.commit // "inconnu"' statut.txt)
+          else
+            DEPLOYE="réponse non JSON"
+          fi
           {
             echo "## Prod Render"
             echo
-            echo "- Commit déployé : \`$DEPLOYE\` (branche $(echo "$STATUT" | jq -r '.branche // "?"'))"
+            echo "- /api/status : HTTP $CODE"
+            echo "- Commit déployé : \`$DEPLOYE\`"
             echo "- Dernier commit de master : \`$ATTENDU\`"
-            echo "- Démarré le : $(echo "$STATUT" | jq -r '.demarre // "?"')"
             if [ "$DEPLOYE" = "$ATTENDU" ]; then
               echo "- ✅ La prod exécute le dernier commit de master."
             else
-              echo "- ❌ La prod n'exécute PAS le dernier commit de master."
+              echo "- ❌ La prod n'exécute PAS le dernier commit de master (ou ne répond pas)."
             fi
             echo
-            echo "### /api/status"
-            echo '```json'
-            echo "$STATUT" | jq . 2>/dev/null || echo "$STATUT"
+            echo "### /api/status (brut, 1500 premiers caractères)"
             echo '```'
-            echo "### /api/victor/health?sources=0"
-            echo '```json'
-            echo "$SANTE" | jq . 2>/dev/null || echo "$SANTE"
+            (jq . statut.txt 2>/dev/null || head -c 1500 statut.txt)
+            echo
+            echo '```'
+            echo "### /api/victor/health?sources=0 : HTTP $SANTE_CODE"
+            echo '```'
+            (jq . sante.txt 2>/dev/null || head -c 1500 sante.txt)
+            echo
             echo '```'
           } | tee -a $GITHUB_STEP_SUMMARY
 
