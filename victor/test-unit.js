@@ -1463,6 +1463,44 @@ verifie('secours : plafond compatible avec 10 req/min', MAX_LIGUES_SECOURS <= 9,
 }
 
 // ══════════════════════════════════════════════
+// SYSTÈMES DE PARIS REJOUÉS (02/12)
+// ══════════════════════════════════════════════
+{
+  const SY = await import('./systemes.js');
+  const p = (date, gagne, cote, extra = {}) => ({ date, gagne, cote, ...extra });
+  const b = SY.bilanFixe([p('d1', true, 2), p('d2', false, 2), p('d3', false, 2), p('d4', true, 3)]);
+  verifie('systèmes : profit à mise fixe', b.profit, 1);
+  verifie('systèmes : rendement', b.roi, 0.25);
+  verifie('systèmes : pire creux', b.plusBas, -2);
+  verifie('systèmes : réussite prévue par les cotes', Math.round(b.attendu * 1000), Math.round((0.5 * 3 + 1 / 3) / 4 * 1000));
+  verifie('systèmes : aucun pari', SY.bilanFixe([]).roi, null);
+  // Martingale : 1, 2, 4 perdus puis 8 gagné à cote 2 → +1 net.
+  const mg = SY.rejouer([p('a', false, 2), p('b', false, 2), p('c', false, 2), p('d', true, 2)], SY.MISES.martingale);
+  verifie('systèmes : martingale double après perte', mg.plusGrosseMise, 8);
+  verifie('systèmes : martingale, gain net', mg.profit, 1);
+  verifie('systèmes : gain constant', SY.rejouer([p('a', true, 3)], SY.MISES.gainConstant).profit, 1);
+  verifie('systèmes : Kelly sans avantage → aucune mise', SY.MISES.kellyQuart({ p: { proba_juste: 0.5, cote: 2 }, bankroll: 100 }), 0);
+  verifie('systèmes : Kelly plafonné à 3 %', SY.MISES.kellyQuart({ p: { proba_juste: 0.9, cote: 3 }, bankroll: 100 }), 3);
+  verifie('systèmes : ruine arrête le rejeu', SY.rejouer([p('a', false, 2), p('b', true, 2)], () => 200).ruine, true);
+  // Apprentissage : un segment n'est joué qu'après avoir gagné AVANT, jamais le jour même.
+  const hist = [];
+  for (let i = 0; i < 16; i++) hist.push(p(`j${String(i).padStart(2, '0')}`, true, 2, { k: 'A' }));
+  hist.push(p('j16', true, 2, { k: 'A' }), p('j16', true, 2, { k: 'B' }));
+  const joues = SY.apprentissage(hist, x => x.k);
+  verifie('apprentissage : rien avant 15 paris connus', joues.filter(x => x.date < 'j15').length, 0);
+  verifie('apprentissage : segment gagnant joué ensuite', joues.some(x => x.date === 'j16' && x.k === 'A'), true);
+  verifie('apprentissage : segment inconnu non joué', joues.some(x => x.k === 'B'), false);
+  const memeJour = SY.apprentissage(Array.from({ length: 20 }, () => p('x', true, 2, { k: 'A' })), x => x.k);
+  verifie('apprentissage : un jour ne s\'éclaire pas lui-même', memeJour.length, 0);
+  // Découpe : jamais au milieu d'une journée.
+  const dec = SY.decouper([p('a', 1, 2), p('b', 1, 2), p('b', 1, 2), p('c', 1, 2), p('d', 1, 2)], 0.4);
+  verifie('découpe : coupe entre deux jours', dec.test[0].date, 'c');
+  const cj = SY.choisirPuisJuger([...Array(30)].map((_, i) => p(`d${String(i).padStart(2, '0')}`, i % 2 === 0, 2.1, { f: i % 3 })),
+    [{ nom: 'tout', garde: () => true }, { nom: 'f0', garde: x => x.f === 0 }], { min: 5 });
+  verifie('choix puis test : un meilleur filtre désigné', ['tout', 'f0'].includes(cj.meilleur?.nom), true);
+}
+
+// ══════════════════════════════════════════════
 // MÊME MATCH SOUS DEUX NOMS (Norwich City / Norwich, 21/11)
 // ══════════════════════════════════════════════
 {

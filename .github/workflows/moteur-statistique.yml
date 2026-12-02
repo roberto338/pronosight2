@@ -50,7 +50,7 @@ on:
         required: true
         default: apercu
         type: choice
-        options: [etat, apercu, migration, backfill, backtest, sweep, audit, clv, historique, diagnostic, sondes, publiques, espn, essai-espn, sonde-clv, corriger-dc, prod, site, essai-victor, alias-espn]
+        options: [etat, apercu, migration, backfill, backtest, sweep, audit, clv, historique, diagnostic, sondes, publiques, espn, essai-espn, sonde-clv, corriger-dc, prod, site, essai-victor, alias-espn, systemes]
       jours:
         description: "Backfill : nombre de jours à collecter"
         required: false
@@ -410,6 +410,17 @@ jobs:
           {
             echo '```'
             node scripts/diagnostic-victor.js --jours=${{ steps.choix.outputs.jours }}
+            echo '```'
+          } | tee -a $GITHUB_STEP_SUMMARY
+
+      - name: Systèmes de paris rejoués sur l'historique (lecture seule)
+        if: steps.choix.outputs.etape == 'systemes'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          {
+            echo '```'
+            node scripts/systemes-paris.js
             echo '```'
           } | tee -a $GITHUB_STEP_SUMMARY
 
