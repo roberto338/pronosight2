@@ -62,6 +62,32 @@ try {
   console.log(`\nValues de marché : illisibles (${err.message})`);
 }
 
+// ── 3 bis. Nouvelles tables : prix du marché (016) et juste prix « sharp » (017) ──
+try {
+  const { rows: pm } = await query(`
+    SELECT to_char(p.date, 'YYYY-MM-DD') AS date, p.match, p.pari_code, p.cote_estimee, m.proba_juste, m.cote_juste, m.valeur, m.bookmaker
+    FROM ps_pronostics_marche m JOIN ps_pronostics p ON p.id = m.prono_id
+    WHERE m.date >= CURRENT_DATE - $1::int ORDER BY m.date, p.id`, [jours]);
+  console.log(`\n┌─ Prix du marché enregistré par prono (migration 016) : ${pm.length} ligne(s)`);
+  for (const r of pm) {
+    const phare = String(r.pari_code || '').startsWith('1X2:HOME') && Number(r.cote_estimee) < 2 ? ' ⭐ pari phare' : '';
+    console.log(`│ ${r.date} ${r.match} [${r.pari_code}] @ ${Number(r.cote_estimee).toFixed(2)} · marché ${Math.round(Number(r.proba_juste) * 100)} % · juste ${Number(r.cote_juste).toFixed(2)} · marge ${r.valeur == null ? '—' : `${(Number(r.valeur) * 100).toFixed(1)} %`}${phare}`);
+  }
+  console.log('└───────────────────────────────────────────────────────');
+  const { rows: vs } = await query(`
+    SELECT to_char(v.date, 'YYYY-MM-DD') AS date, v.match, v.pari_code, v.cote, v.bookmaker, v.avantage, s.source, s.avantage_sharp
+    FROM ps_valeurs_marche v LEFT JOIN ps_valeurs_sharp s ON s.valeur_id = v.id
+    WHERE v.date >= CURRENT_DATE - $1::int ORDER BY v.date, v.id`, [jours]);
+  console.log(`\n┌─ Values et leur juste prix « sharp » (migration 017) : ${vs.length} value(s), ${vs.filter(x => x.source).length} avec sharp`);
+  for (const r of vs) {
+    console.log(`│ ${r.date} ${r.match} [${r.pari_code}] @ ${Number(r.cote).toFixed(2)} ${r.bookmaker || ''} · avantage ${(Number(r.avantage) * 100).toFixed(1)} %`
+      + ` · sharp ${r.source ? `${r.source} ${(Number(r.avantage_sharp) * 100).toFixed(1)} % (${Number(r.avantage_sharp) > 0 ? 'confirmée' : 'contredite'})` : '—'}`);
+  }
+  console.log('└───────────────────────────────────────────────────────');
+} catch (err) {
+  console.log(`\nNouvelles tables illisibles : ${err.message}`);
+}
+
 // ── 4. Jobs : Victor a-t-il tourné, les bilans Telegram sont-ils partis ? ──
 const { rows: jobs } = await query(`
   SELECT to_char(created_at AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD HH24:MI') AS quand, id, name, status, attempts, error, result
