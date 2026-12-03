@@ -1,4 +1,4 @@
-bilan 1
+diagnostic 2
 
 # ── Comment s'en servir depuis un téléphone ──
 #
